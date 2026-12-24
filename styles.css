@@ -65,6 +65,7 @@ body {
   text-align: center;
 }
 .auth-card .logo { font-size: 3rem; }
+.auth-card .logo-img { width: 140px; height: 140px; object-fit: contain; margin: 0 auto 4px; display: block; }
 .auth-card h1 { margin: 8px 0 4px; font-size: 1.6rem; }
 .tagline { color: var(--muted); margin: 0 0 20px; }
 .privacy-badge {
