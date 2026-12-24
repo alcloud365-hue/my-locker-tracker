@@ -222,7 +222,7 @@ const VIEWS = ["home", "configure", "access", "locker", "report"];
 function showView(name) {
   currentView = name;
   VIEWS.forEach((v) => { const el = $("view-" + v); if (el) el.hidden = v !== name; });
-  const titles = { home: "Locker Tracker", configure: "Configure", access: "Access Locker", locker: currentLocker || "Locker", report: "PDF Report" };
+  const titles = { home: "My Locker Tracker", configure: "Configure", access: "Access Locker", locker: currentLocker || "Locker", report: "PDF Report" };
   $("view-title").textContent = titles[name];
   $("back-btn").hidden = name === "home";
   refresh();

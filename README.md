@@ -1,4 +1,4 @@
-# Locker Tracker
+# My Locker Tracker
 
 A privacy-first PWA to catalogue what's in your safe-deposit lockers (jewelry, documents, valuables).
 

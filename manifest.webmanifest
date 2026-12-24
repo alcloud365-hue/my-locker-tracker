@@ -1,6 +1,6 @@
 {
-  "name": "Locker Tracker",
-  "short_name": "Lockers",
+  "name": "My Locker Tracker",
+  "short_name": "My Lockers",
   "description": "Private safe-deposit locker inventory. Your data stays only in your own Google Drive.",
   "start_url": "./index.html",
   "scope": "./",
