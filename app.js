@@ -1,30 +1,47 @@
 // ============================================================
-//  Locker Tracker — privacy-first PWA
-//  Data lives ONLY in the signed-in user's Google Drive
-//  (drive.file scope). No server. Nothing leaves the account.
+//  My Locker Tracker — Google Sheets edition
+//  Each locker is its own Google Sheet in your Drive.
+//  The app reads AND writes those sheets, so edits made in the
+//  app and edits made directly in Google Sheets stay in sync.
+//  Share a locker by sharing its Sheet with a Gmail user.
+//
+//  Scopes:
+//   - drive.file     : create the per-locker Sheets + a small
+//                      registry file; manage sharing on them.
+//   - spreadsheets   : read/write the rows inside each Sheet.
+//  Nothing is stored on any server we run — only in Google Drive.
 // ============================================================
 
 const CFG = window.LOCKER_CONFIG || {};
 const CLIENT_ID = CFG.GOOGLE_CLIENT_ID || "";
 const FOLDER_NAME = CFG.APP_FOLDER_NAME || "Locker Tracker Data";
 const DATA_FILE_NAME = CFG.DATA_FILE_NAME || "locker-tracker-data.json";
-const SCOPES = "https://www.googleapis.com/auth/drive.file openid email profile";
+const SCOPES =
+  "https://www.googleapis.com/auth/drive.file " +
+  "https://www.googleapis.com/auth/spreadsheets " +
+  "openid email profile";
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
+const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
+const SHEET_MIME = "application/vnd.google-apps.spreadsheet";
+const HEADER = ["Item", "Status", "Inside Date", "Outside Date", "Notes", "Photo"];
 
 // ---------- state ----------
-let state = { security: null, users: [], lockers: [], items: [] };
+// Registry (saved as JSON in Drive): security (PIN), users, lockers.
+// Items are NOT saved here — they live in each locker's Sheet and
+// are loaded into state.items at runtime.
+let state = { security: null, users: [], lockers: [] };
+let items = [];                 // runtime items read from the sheets
 let folderId = null, dataFileId = null;
+const sheetTitleCache = new Map(); // sheetId -> first tab title
 let currentView = "home", currentLocker = null;
 let editingId = null, editingUserId = null, editingLockerName = null;
-let pendingPhoto = { file: null, remove: false };
-const imageUrlCache = new Map();
 
 // ---------- auth ----------
 let tokenClient = null, accessToken = null, tokenExpiry = 0, authResolve = null, authReject = null;
 
 // ---------- PIN ----------
-let pinMode = "enter";      // 'enter' | 'create' | 'confirm'
+let pinMode = "enter";
 let pinBuffer = "";
 let pinFirstEntry = "";
 
@@ -68,29 +85,31 @@ function requestToken() {
 async function getToken() { return (accessToken && Date.now() < tokenExpiry) ? accessToken : requestToken(); }
 
 // ============================================================
-//  Drive REST
+//  Generic Google API fetch (Drive + Sheets)
 // ============================================================
-async function driveFetch(url, opts = {}, retry = true) {
+async function apiFetch(url, opts = {}, retry = true) {
   const token = await getToken();
   opts.headers = Object.assign({}, opts.headers, { Authorization: "Bearer " + token });
   const res = await fetch(url, opts);
-  if (res.status === 401 && retry) { accessToken = null; return driveFetch(url, opts, false); }
-  if (!res.ok) throw new Error(`Drive ${res.status}: ${(await res.text().catch(() => "")).slice(0, 180)}`);
+  if (res.status === 401 && retry) { accessToken = null; return apiFetch(url, opts, false); }
+  if (!res.ok) throw new Error(`API ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
   return res;
 }
+
+// ---------- Drive: registry file + folder + sharing ----------
 async function findFile(name, mimeType) {
   let q = `name='${name.replace(/'/g, "\\'")}' and trashed=false`;
   if (mimeType) q += ` and mimeType='${mimeType}'`;
-  const res = await driveFetch(`${API}/files?q=${encodeURIComponent(q)}&spaces=drive&fields=files(id,name)`);
+  const res = await apiFetch(`${API}/files?q=${encodeURIComponent(q)}&spaces=drive&fields=files(id,name)`);
   const j = await res.json();
   return (j.files && j.files[0]) || null;
 }
 async function createFileMeta(meta) {
-  const res = await driveFetch(`${API}/files?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(meta) });
+  const res = await apiFetch(`${API}/files?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(meta) });
   return (await res.json()).id;
 }
 async function uploadMedia(id, body, type) {
-  await driveFetch(`${UPLOAD}/files/${id}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": type }, body });
+  await apiFetch(`${UPLOAD}/files/${id}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": type }, body });
 }
 async function ensureFolder() {
   if (folderId) return folderId;
@@ -103,29 +122,110 @@ async function loadData() {
   const f = await findFile(DATA_FILE_NAME, "application/json");
   if (!f) {
     dataFileId = await createFileMeta({ name: DATA_FILE_NAME, parents: [folderId], mimeType: "application/json" });
-    state = { security: null, users: [], lockers: [], items: [] };
+    state = { security: null, users: [], lockers: [] };
     await saveData();
     return;
   }
   dataFileId = f.id;
-  const res = await driveFetch(`${API}/files/${dataFileId}?alt=media`);
+  const res = await apiFetch(`${API}/files/${dataFileId}?alt=media`);
   const j = await res.json().catch(() => ({}));
-  state = { security: j.security || null, users: j.users || [], lockers: j.lockers || [], items: j.items || [] };
+  state = {
+    security: j.security || null,
+    users: j.users || [],
+    // migrate: old versions stored plain locker-name strings
+    lockers: (j.lockers || []).map((l) => typeof l === "string" ? { name: l, sheetId: "", sheetUrl: "" } : l),
+  };
 }
 async function saveData() { if (dataFileId) await uploadMedia(dataFileId, JSON.stringify(state), "application/json"); }
-async function uploadImage(file) {
-  await ensureFolder();
-  const id = await createFileMeta({ name: `img-${Date.now()}-${file.name}`, parents: [folderId], mimeType: file.type || "image/jpeg" });
-  await uploadMedia(id, file, file.type || "image/jpeg");
-  return id;
+
+async function shareFile(id, email, role) {
+  await apiFetch(`${API}/files/${id}/permissions?sendNotificationEmail=true&fields=id`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role, type: "user", emailAddress: email }),
+  });
 }
-async function deleteDriveFile(id) { try { await driveFetch(`${API}/files/${id}`, { method: "DELETE" }); } catch (_) {} }
-async function getImageUrl(id) {
-  if (imageUrlCache.has(id)) return imageUrlCache.get(id);
-  const res = await driveFetch(`${API}/files/${id}?alt=media`);
-  const url = URL.createObjectURL(await res.blob());
-  imageUrlCache.set(id, url);
-  return url;
+async function listPermissions(id) {
+  try {
+    const res = await apiFetch(`${API}/files/${id}/permissions?fields=permissions(id,emailAddress,role,type,displayName)`);
+    const j = await res.json();
+    return (j.permissions || []).filter((p) => p.type === "user");
+  } catch (_) { return []; }
+}
+async function unsharePermission(fileId, permId) {
+  await apiFetch(`${API}/files/${fileId}/permissions/${permId}`, { method: "DELETE" });
+}
+
+// ---------- Sheets: read / write rows ----------
+async function sheetTitle(sheetId) {
+  if (sheetTitleCache.has(sheetId)) return sheetTitleCache.get(sheetId);
+  try {
+    const res = await apiFetch(`${SHEETS}/${sheetId}?fields=sheets.properties(title)`);
+    const j = await res.json();
+    const t = (j.sheets && j.sheets[0] && j.sheets[0].properties.title) || "Sheet1";
+    sheetTitleCache.set(sheetId, t);
+    return t;
+  } catch (_) { return "Sheet1"; }
+}
+async function sheetRead(sheetId) {
+  const t = await sheetTitle(sheetId);
+  const res = await apiFetch(`${SHEETS}/${sheetId}/values/${encodeURIComponent(t + "!A1:F100000")}`);
+  const j = await res.json();
+  return j.values || [];
+}
+async function sheetWrite(sheetId, values) {
+  const t = await sheetTitle(sheetId);
+  await apiFetch(`${SHEETS}/${sheetId}/values/${encodeURIComponent(t + "!A1")}?valueInputOption=RAW`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values }),
+  });
+  // wipe any rows left below the new data (when the list shrank)
+  await apiFetch(`${SHEETS}/${sheetId}/values/${encodeURIComponent(t + "!A" + (values.length + 1) + ":F100000")}:clear`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+  }).catch(() => {});
+}
+
+function parseSheetId(input) {
+  const s = (input || "").trim();
+  const m = s.match(/\/d\/([a-zA-Z0-9-_]+)/);
+  if (m) return m[1];
+  if (/^[a-zA-Z0-9-_]{20,}$/.test(s)) return s; // looks like a bare ID
+  return "";
+}
+function sheetEditUrl(id) { return `https://docs.google.com/spreadsheets/d/${id}/edit`; }
+
+// ---------- load all lockers' items ----------
+function rowToItem(r, lockerName) {
+  const name = (r[0] || "").toString().trim();
+  if (!name) return null;
+  const status = (r[1] || "").toString().trim() === "Taken out" ? "Taken out" : "In locker";
+  return {
+    id: "it_" + Math.random().toString(36).slice(2, 10),
+    locker: lockerName, name, status,
+    insideDate: (r[2] || "").toString(), outsideDate: (r[3] || "").toString(),
+    notes: (r[4] || "").toString(), photo: (r[5] || "").toString(),
+  };
+}
+function itemToRow(it) {
+  return [it.name, it.status, it.insideDate || "", it.outsideDate || "", it.notes || "", it.photo || ""];
+}
+async function loadAllItems() {
+  items = [];
+  for (const lk of state.lockers) {
+    if (!lk.sheetId) continue;
+    try {
+      const rows = await sheetRead(lk.sheetId);
+      const start = rows[0] && (rows[0][0] || "").toString().toLowerCase() === "item" ? 1 : 0;
+      for (const r of rows.slice(start)) { const it = rowToItem(r, lk.name); if (it) items.push(it); }
+    } catch (e) {
+      console.error("read sheet failed", lk.name, e);
+      toast(`Couldn't read "${lk.name}" sheet. Is it still shared with you?`);
+    }
+  }
+}
+async function writeLockerSheet(lockerName) {
+  const lk = state.lockers.find((l) => l.name === lockerName);
+  if (!lk || !lk.sheetId) return;
+  const rows = items.filter((i) => i.locker === lockerName).map(itemToRow);
+  await sheetWrite(lk.sheetId, [HEADER, ...rows]);
 }
 
 // ============================================================
@@ -133,9 +233,11 @@ async function getImageUrl(id) {
 // ============================================================
 async function signIn() {
   try {
-    setSync("Connecting to Google Drive…");
+    setSync("Connecting to Google…");
     await getToken();
     await loadData();
+    setSync("Reading your lockers…");
+    await loadAllItems();
     setSync("");
     $("auth-screen").hidden = true;
     startPinFlow();
@@ -144,9 +246,9 @@ async function signIn() {
 function signOut() {
   if (accessToken && window.google) { try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch (_) {} }
   accessToken = null; tokenExpiry = 0;
-  state = { security: null, users: [], lockers: [], items: [] };
+  state = { security: null, users: [], lockers: [] };
+  items = []; sheetTitleCache.clear();
   folderId = dataFileId = null;
-  imageUrlCache.forEach((u) => URL.revokeObjectURL(u)); imageUrlCache.clear();
   $("app-screen").hidden = true; $("pin-screen").hidden = true; $("auth-screen").hidden = false;
 }
 
@@ -243,18 +345,18 @@ function refresh() {
 //  Home
 // ============================================================
 function renderHome() {
-  const total = state.items.length;
-  const inCt = state.items.filter((i) => i.status === "In locker").length;
-  const lk = allLockerNames().length;
-  $("home-summary").textContent = total
+  const total = items.length;
+  const inCt = items.filter((i) => i.status === "In locker").length;
+  const lk = state.lockers.length;
+  $("home-summary").textContent = lk
     ? `${total} items · ${inCt} in locker · ${total - inCt} taken out · ${lk} locker${lk !== 1 ? "s" : ""}`
-    : "No items yet — open Configure ▸ Items to add your first, or ⤓ Import.";
+    : "No lockers yet — open Configure ▸ Lockers to add your first one.";
 }
 
 // ============================================================
 //  Configure (Users / Lockers / Items)
 // ============================================================
-let configTab = "users";
+let configTab = "lockers";
 function renderConfigure() {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === configTab));
   $("tab-users").hidden = configTab !== "users";
@@ -273,27 +375,25 @@ function renderUsers() {
     row.innerHTML = `<div class="row-main"><span class="row-title">${esc(u.name)}</span><span class="row-sub">${esc(u.email)}</span></div><span class="row-badge">${esc(u.role || "")}</span>`;
     box.appendChild(row);
   });
-  if (!state.users.length) box.innerHTML = `<p class="muted small">No users yet. Add the family members who should have access.</p>`;
+  if (!state.users.length) box.innerHTML = `<p class="muted small">No users yet. Add the family members you'll share lockers with, so you can pick them quickly when sharing.</p>`;
 }
 
 function renderLockers() {
-  const names = allLockerNames();
-  $("lockers-count").textContent = `${names.length} locker${names.length !== 1 ? "s" : ""}`;
+  $("lockers-count").textContent = `${state.lockers.length} locker${state.lockers.length !== 1 ? "s" : ""}`;
   const box = $("lockers-list"); box.innerHTML = "";
-  names.forEach((n) => {
-    const count = state.items.filter((i) => i.locker === n).length;
-    const row = document.createElement("div"); row.className = "row"; row.onclick = () => openLockerDialog(n);
-    row.innerHTML = `<div class="row-main"><span class="row-title">${esc(n)}</span><span class="row-sub">${count} item${count !== 1 ? "s" : ""}</span></div><span class="row-badge">Edit</span>`;
+  state.lockers.forEach((lk) => {
+    const count = items.filter((i) => i.locker === lk.name).length;
+    const row = document.createElement("div"); row.className = "row"; row.onclick = () => openLockerDialog(lk.name);
+    row.innerHTML = `<div class="row-main"><span class="row-title">${esc(lk.name)}</span><span class="row-sub">${count} item${count !== 1 ? "s" : ""}${lk.sheetId ? "" : " · no sheet yet"}</span></div><span class="row-badge">Edit</span>`;
     box.appendChild(row);
   });
-  if (!names.length) box.innerHTML = `<p class="muted small">No lockers yet. Add one, e.g. "Truist Bank".</p>`;
+  if (!state.lockers.length) box.innerHTML = `<p class="muted small">No lockers yet. Add one, e.g. "Truist Bank" — the app creates a Google Sheet for it.</p>`;
 }
 
 function renderConfigItems() {
   fillLockerFilter($("cfg-locker-filter"));
   const lf = $("cfg-locker-filter").value, sf = $("cfg-status-filter").value;
-  let items = filterItems(lf, sf);
-  renderItemsInto($("cfg-items-grid"), items);
+  renderItemsInto($("cfg-items-grid"), filterItems(lf, sf));
 }
 
 // ============================================================
@@ -301,48 +401,49 @@ function renderConfigItems() {
 // ============================================================
 function renderAccessLockers() {
   const box = $("access-lockers"); box.innerHTML = "";
-  const names = allLockerNames();
-  if (!names.length) { box.innerHTML = `<p class="muted">No lockers yet. Add one in Configure ▸ Lockers.</p>`; return; }
-  names.forEach((n) => {
-    const items = state.items.filter((i) => i.locker === n);
-    const inCt = items.filter((i) => i.status === "In locker").length;
-    const card = document.createElement("div"); card.className = "locker-card"; card.onclick = () => { currentLocker = n; showView("locker"); };
-    card.innerHTML = `<div class="lk-name">🗄️ ${esc(n)}</div><div class="lk-meta">${items.length} items · ${inCt} in locker · ${items.length - inCt} taken out</div>`;
+  if (!state.lockers.length) { box.innerHTML = `<p class="muted">No lockers yet. Add one in Configure ▸ Lockers.</p>`; return; }
+  state.lockers.forEach((lk) => {
+    const list = items.filter((i) => i.locker === lk.name);
+    const inCt = list.filter((i) => i.status === "In locker").length;
+    const card = document.createElement("div"); card.className = "locker-card"; card.onclick = () => { currentLocker = lk.name; showView("locker"); };
+    card.innerHTML = `<div class="lk-name">🗄️ ${esc(lk.name)}</div><div class="lk-meta">${list.length} items · ${inCt} in locker · ${list.length - inCt} taken out</div>`;
     box.appendChild(card);
   });
 }
 
 function renderLockerView() {
   $("view-title").textContent = currentLocker || "Locker";
+  const lk = state.lockers.find((l) => l.name === currentLocker);
+  const openBtn = $("open-sheet-btn");
+  if (lk && lk.sheetId) { openBtn.hidden = false; openBtn.href = lk.sheetUrl || sheetEditUrl(lk.sheetId); }
+  else openBtn.hidden = true;
   const sf = $("locker-status-filter").value;
-  let items = state.items.filter((i) => i.locker === currentLocker);
-  if (sf !== "__all__") items = items.filter((i) => i.status === sf);
-  $("locker-empty").hidden = items.length !== 0;
-  renderItemsInto($("locker-items-grid"), items);
+  let list = items.filter((i) => i.locker === currentLocker);
+  if (sf !== "__all__") list = list.filter((i) => i.status === sf);
+  $("locker-empty").hidden = list.length !== 0;
+  renderItemsInto($("locker-items-grid"), list);
 }
 
 // ============================================================
 //  Shared item rendering
 // ============================================================
-function renderItemsInto(grid, items) {
+function renderItemsInto(grid, list) {
   grid.innerHTML = "";
-  items.sort((a, b) => (a.locker || "").localeCompare(b.locker || "", undefined, { numeric: true }) || a.name.localeCompare(b.name));
-  for (const it of items) {
+  list.sort((a, b) => (a.locker || "").localeCompare(b.locker || "", undefined, { numeric: true }) || a.name.localeCompare(b.name));
+  for (const it of list) {
     const inL = it.status === "In locker";
     const dl = inL ? (it.insideDate ? `Placed: ${it.insideDate}` : "") : (it.outsideDate ? `Taken out: ${it.outsideDate}` : "");
     const card = document.createElement("div"); card.className = "item-card"; card.onclick = () => openItemDialog(it.id);
+    const photo = it.photo && /^https?:\/\//i.test(it.photo)
+      ? `<a class="item-photo" href="${esc(it.photo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📷</a>` : "";
     card.innerHTML = `
-      <div class="item-thumb">${it.imageFileId ? "" : "💍"}</div>
+      <div class="item-thumb">💍</div>
       <div class="item-body">
-        <p class="item-name">${esc(it.name)}</p>
+        <p class="item-name">${esc(it.name)} ${photo}</p>
         <div class="item-meta"><span>${esc(it.locker || "—")}</span><span class="badge ${inL ? "in" : "out"}">${inL ? "In locker" : "Taken out"}</span></div>
         ${dl ? `<div class="item-date">${esc(dl)}</div>` : ""}
       </div>`;
     grid.appendChild(card);
-    if (it.imageFileId) {
-      const thumb = card.querySelector(".item-thumb");
-      getImageUrl(it.imageFileId).then((u) => { thumb.innerHTML = `<img src="${u}" alt="${esc(it.name)}" style="width:100%;height:100%;object-fit:cover" />`; }).catch(() => { thumb.textContent = "💍"; });
-    }
   }
 }
 
@@ -351,59 +452,64 @@ function renderItemsInto(grid, items) {
 // ============================================================
 function openItemDialog(id, defaultLocker) {
   editingId = id || null;
-  pendingPhoto = { file: null, remove: false };
-  const it = id ? state.items.find((x) => x.id === id) : null;
+  const it = id ? items.find((x) => x.id === id) : null;
   $("dialog-title").textContent = it ? "Edit item" : "Add item";
   $("f-name").value = it ? it.name : "";
-  $("f-locker").value = it ? it.locker : (defaultLocker || (currentLocker || ""));
+  $("f-locker").value = it ? it.locker : (defaultLocker || currentLocker || "");
   $("f-notes").value = it ? (it.notes || "") : "";
+  $("f-photo-link").value = it ? (it.photo || "") : "";
   const status = it ? it.status : "In locker";
   [...document.getElementsByName("status")].forEach((r) => (r.checked = r.value === status));
   $("delete-item-btn").hidden = !it;
   fillDatalist();
   updateDateHint();
-  const prev = $("photo-preview"), img = $("photo-preview-img");
-  $("f-photo").value = "";
-  if (it && it.imageFileId) { prev.hidden = false; getImageUrl(it.imageFileId).then((u) => (img.src = u)); }
-  else { prev.hidden = true; img.removeAttribute("src"); }
   $("item-dialog").showModal();
 }
 function updateDateHint() {
   const s = [...document.getElementsByName("status")].find((r) => r.checked)?.value;
-  $("date-hint").textContent = `${s === "Taken out" ? "Outside (taken out)" : "Inside (placed)"} date will be set to today (${today()}) if the status changes.`;
+  $("date-hint").textContent = `${s === "Taken out" ? "Outside (taken out)" : "Inside (placed)"} date is set to today (${today()}) when the status changes.`;
 }
+function lockerBySheet(name) { return state.lockers.find((l) => l.name === name); }
+
 async function saveItem(e) {
   e.preventDefault();
   const name = $("f-name").value.trim(), locker = $("f-locker").value.trim();
   if (!name || !locker) return;
+  if (!lockerBySheet(locker) || !lockerBySheet(locker).sheetId) {
+    return toast(`Create the locker "${locker}" first (Configure ▸ Lockers) so it has a Google Sheet.`);
+  }
   const status = [...document.getElementsByName("status")].find((r) => r.checked).value;
+  const photo = $("f-photo-link").value.trim();
+  const notes = $("f-notes").value.trim();
   const btn = $("item-form").querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = "Saving…";
+  const touched = new Set();
   try {
-    let imageFileId = editingId ? (state.items.find((x) => x.id === editingId)?.imageFileId || null) : null;
-    if (pendingPhoto.remove && imageFileId) { await deleteDriveFile(imageFileId); imageUrlCache.delete(imageFileId); imageFileId = null; }
-    if (pendingPhoto.file) { if (imageFileId) { await deleteDriveFile(imageFileId); imageUrlCache.delete(imageFileId); } imageFileId = await uploadImage(pendingPhoto.file); }
     if (editingId) {
-      const it = state.items.find((x) => x.id === editingId); const was = it.status;
-      it.name = name; it.locker = locker; it.status = status; it.notes = $("f-notes").value.trim(); it.imageFileId = imageFileId;
+      const it = items.find((x) => x.id === editingId); const was = it.status; const oldLocker = it.locker;
+      it.name = name; it.locker = locker; it.status = status; it.notes = notes; it.photo = photo;
       if (status !== was) { if (status === "Taken out") it.outsideDate = today(); else it.insideDate = today(); }
+      touched.add(locker); if (oldLocker !== locker) touched.add(oldLocker);
     } else {
-      state.items.push({ id: "it_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), name, locker, status, notes: $("f-notes").value.trim(), imageFileId, insideDate: status === "In locker" ? today() : "", outsideDate: status === "Taken out" ? today() : "" });
+      items.push({ id: "it_" + Math.random().toString(36).slice(2, 10), name, locker, status, notes, photo,
+        insideDate: status === "In locker" ? today() : "", outsideDate: status === "Taken out" ? today() : "" });
+      touched.add(locker);
     }
-    if (!state.lockers.includes(locker)) state.lockers.push(locker);
-    await saveData(); $("item-dialog").close(); refresh(); toast("Saved to your Google Drive");
-  } catch (err) { console.error(err); toast("Could not save. Check connection."); }
+    for (const lkName of touched) await writeLockerSheet(lkName);
+    $("item-dialog").close(); refresh(); toast("Saved to the Google Sheet");
+  } catch (err) { console.error(err); toast("Could not save to the sheet. Check your connection / access."); }
   finally { btn.disabled = false; btn.textContent = "Save"; }
 }
 async function deleteItem() {
-  if (!editingId || !confirm("Delete this item?")) return;
-  const idx = state.items.findIndex((x) => x.id === editingId); if (idx < 0) return;
-  const it = state.items[idx];
-  if (it.imageFileId) { await deleteDriveFile(it.imageFileId); imageUrlCache.delete(it.imageFileId); }
-  state.items.splice(idx, 1); await saveData(); $("item-dialog").close(); refresh(); toast("Deleted");
+  if (!editingId || !confirm("Delete this item from the sheet?")) return;
+  const it = items.find((x) => x.id === editingId); if (!it) return;
+  const locker = it.locker;
+  items = items.filter((x) => x.id !== editingId);
+  try { await writeLockerSheet(locker); $("item-dialog").close(); refresh(); toast("Deleted"); }
+  catch (err) { console.error(err); toast("Could not update the sheet."); }
 }
 
 // ============================================================
-//  User dialog
+//  User dialog (address book for quick sharing)
 // ============================================================
 function openUserDialog(id) {
   editingUserId = id || null;
@@ -428,39 +534,116 @@ async function deleteUser() {
 }
 
 // ============================================================
-//  Locker dialog (add / rename / delete)
+//  Locker dialog (create / link Sheet, share, rename, delete)
 // ============================================================
 function openLockerDialog(name) {
   editingLockerName = name || null;
+  const lk = name ? state.lockers.find((l) => l.name === name) : null;
   $("locker-dialog-title").textContent = name ? "Edit locker" : "Add locker";
   $("l-name").value = name || "";
+  // add-mode source options
+  $("l-create-opts").hidden = !!lk;
+  [...document.getElementsByName("l-source")].forEach((r) => (r.checked = r.value === "new"));
+  $("l-url").hidden = true; $("l-url").value = "";
+  // manage-mode (existing locker with a sheet)
+  const manage = $("l-manage");
+  if (lk && lk.sheetId) {
+    manage.hidden = false;
+    $("l-open").href = lk.sheetUrl || sheetEditUrl(lk.sheetId);
+    $("l-share-email").value = ""; fillShareUserList();
+    renderShareList(lk);
+  } else { manage.hidden = true; }
   $("delete-locker-btn").hidden = !name;
   $("locker-dialog").showModal();
+}
+function fillShareUserList() {
+  const dl = $("share-user-options");
+  if (dl) dl.innerHTML = state.users.map((u) => `<option value="${esc(u.email)}">${esc(u.name)}</option>`).join("");
+}
+async function renderShareList(lk) {
+  const box = $("l-share-list"); box.innerHTML = `<p class="muted small">Loading who has access…</p>`;
+  const perms = await listPermissions(lk.sheetId);
+  box.innerHTML = "";
+  const others = perms.filter((p) => p.role !== "owner");
+  if (!others.length) { box.innerHTML = `<p class="muted small">Not shared with anyone yet.</p>`; return; }
+  others.forEach((p) => {
+    const row = document.createElement("div"); row.className = "row";
+    row.innerHTML = `<div class="row-main"><span class="row-title">${esc(p.emailAddress || p.displayName || "user")}</span><span class="row-sub">${p.role === "writer" ? "Can edit" : "View only"}</span></div><button class="btn btn-ghost btn-sm" type="button">Remove</button>`;
+    row.querySelector("button").onclick = async () => {
+      if (!confirm(`Stop sharing "${lk.name}" with ${p.emailAddress}?`)) return;
+      try { await unsharePermission(lk.sheetId, p.id); renderShareList(lk); toast("Access removed"); }
+      catch (_) { toast("Couldn't remove access (is this a sheet you own?)."); }
+    };
+    box.appendChild(row);
+  });
+}
+async function shareLocker() {
+  const lk = state.lockers.find((l) => l.name === editingLockerName); if (!lk || !lk.sheetId) return;
+  const email = $("l-share-email").value.trim(); const role = $("l-share-role").value;
+  if (!email) return;
+  const btn = $("l-share-btn"); btn.disabled = true; btn.textContent = "Sharing…";
+  try {
+    await shareFile(lk.sheetId, email, role);
+    $("l-share-email").value = ""; renderShareList(lk);
+    toast(`Shared "${lk.name}" with ${email}`);
+  } catch (err) { console.error(err); toast("Couldn't share. You can only share sheets you created in the app."); }
+  finally { btn.disabled = false; btn.textContent = "Share"; }
 }
 async function saveLocker(e) {
   e.preventDefault();
   const newName = $("l-name").value.trim(); if (!newName) return;
-  if (editingLockerName) {
-    if (newName !== editingLockerName) {
-      state.items.forEach((it) => { if (it.locker === editingLockerName) it.locker = newName; });
-      state.lockers = state.lockers.map((l) => (l === editingLockerName ? newName : l));
+  const btn = $("locker-form").querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    if (editingLockerName) {
+      // rename
+      const lk = state.lockers.find((l) => l.name === editingLockerName);
+      if (lk && newName !== editingLockerName) {
+        if (state.lockers.some((l) => l.name === newName)) { toast("A locker with that name already exists."); return; }
+        items.forEach((it) => { if (it.locker === editingLockerName) it.locker = newName; });
+        lk.name = newName;
+        if (lk.sheetId) { try { await apiFetch(`${API}/files/${lk.sheetId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newName }) }); } catch (_) {} }
+        await saveData();
+      }
+    } else {
+      if (state.lockers.some((l) => l.name === newName)) { toast("A locker with that name already exists."); return; }
+      const source = [...document.getElementsByName("l-source")].find((r) => r.checked).value;
+      let sheetId = "", sheetUrl = "";
+      setSync("Setting up the Google Sheet…");
+      if (source === "link") {
+        sheetId = parseSheetId($("l-url").value);
+        if (!sheetId) { toast("That doesn't look like a Google Sheet URL."); setSync(""); return; }
+        sheetUrl = sheetEditUrl(sheetId);
+        // make sure we can read it; seed a header if it's empty
+        const rows = await sheetRead(sheetId).catch(() => { throw new Error("no access"); });
+        if (!rows.length) await sheetWrite(sheetId, [HEADER]);
+      } else {
+        await ensureFolder();
+        sheetId = await createFileMeta({ name: newName, mimeType: SHEET_MIME, parents: [folderId] });
+        sheetTitleCache.set(sheetId, "Sheet1");
+        sheetUrl = sheetEditUrl(sheetId);
+        await sheetWrite(sheetId, [HEADER]);
+      }
+      state.lockers.push({ name: newName, sheetId, sheetUrl });
+      await saveData();
+      // load any rows from a linked sheet
+      const lk = state.lockers.find((l) => l.name === newName);
+      try { const rows = await sheetRead(lk.sheetId); const start = rows[0] && (rows[0][0] || "").toString().toLowerCase() === "item" ? 1 : 0; for (const r of rows.slice(start)) { const it = rowToItem(r, newName); if (it) items.push(it); } } catch (_) {}
+      setSync("");
     }
-  } else if (!allLockerNames().includes(newName)) {
-    state.lockers.push(newName);
-  }
-  if (!state.lockers.includes(newName)) state.lockers.push(newName);
-  await saveData(); $("locker-dialog").close(); refresh(); toast("Saved");
+    $("locker-dialog").close(); refresh(); toast("Saved");
+  } catch (err) {
+    console.error(err); setSync("");
+    toast(err.message === "no access" ? "Can't open that sheet — make sure it's shared with this Google account." : "Couldn't save the locker.");
+  } finally { btn.disabled = false; btn.textContent = "Save"; }
 }
 async function deleteLocker() {
   if (!editingLockerName) return;
-  const count = state.items.filter((i) => i.locker === editingLockerName).length;
-  const msg = count ? `Delete locker "${editingLockerName}" and its ${count} item(s)? This cannot be undone.` : `Delete locker "${editingLockerName}"?`;
+  const count = items.filter((i) => i.locker === editingLockerName).length;
+  const msg = `Remove locker "${editingLockerName}" from the app?\n\nIts Google Sheet (with ${count} item${count !== 1 ? "s" : ""}) stays in your Drive — this only removes it from the app. Delete the Sheet in Google Drive if you want it gone for good.`;
   if (!confirm(msg)) return;
-  const toDel = state.items.filter((i) => i.locker === editingLockerName);
-  for (const it of toDel) { if (it.imageFileId) { await deleteDriveFile(it.imageFileId); imageUrlCache.delete(it.imageFileId); } }
-  state.items = state.items.filter((i) => i.locker !== editingLockerName);
-  state.lockers = state.lockers.filter((l) => l !== editingLockerName);
-  await saveData(); $("locker-dialog").close(); refresh(); toast("Locker deleted");
+  items = items.filter((i) => i.locker !== editingLockerName);
+  state.lockers = state.lockers.filter((l) => l.name !== editingLockerName);
+  await saveData(); $("locker-dialog").close(); refresh(); toast("Locker removed from app");
 }
 
 // ============================================================
@@ -469,20 +652,20 @@ async function deleteLocker() {
 function renderReport() {
   fillLockerFilter($("report-scope"));
   const scope = $("report-scope").value, sf = $("report-status").value;
-  const names = (scope === "__all__" ? allLockerNames() : [scope]);
+  const names = (scope === "__all__" ? state.lockers.map((l) => l.name) : [scope]);
   const out = $("report-output");
   const now = new Date();
   let html = `<h2>Locker Inventory Report</h2><div class="report-meta">Generated ${now.toLocaleDateString()} ${now.toLocaleTimeString()} · ${scope === "__all__" ? "All lockers" : esc(scope)} · ${sf === "__all__" ? "All items" : esc(sf)}</div>`;
   let grand = 0;
   for (const n of names) {
-    let items = state.items.filter((i) => i.locker === n);
-    if (sf !== "__all__") items = items.filter((i) => i.status === sf);
-    if (!items.length) continue;
-    items.sort((a, b) => a.name.localeCompare(b.name));
-    grand += items.length;
-    html += `<div class="report-locker">${esc(n)} — ${items.length} item${items.length !== 1 ? "s" : ""}</div>`;
+    let list = items.filter((i) => i.locker === n);
+    if (sf !== "__all__") list = list.filter((i) => i.status === sf);
+    if (!list.length) continue;
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    grand += list.length;
+    html += `<div class="report-locker">${esc(n)} — ${list.length} item${list.length !== 1 ? "s" : ""}</div>`;
     html += `<table class="report-table"><thead><tr><th>#</th><th>Item</th><th>Status</th><th>Placed</th><th>Taken out</th><th>Notes</th></tr></thead><tbody>`;
-    items.forEach((it, i) => {
+    list.forEach((it, i) => {
       const inL = it.status === "In locker";
       html += `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="${inL ? "r-in" : "r-out"}">${inL ? "In locker" : "Taken out"}</td><td>${esc(it.insideDate || "")}</td><td>${esc(it.outsideDate || "")}</td><td>${esc(it.notes || "")}</td></tr>`;
     });
@@ -494,48 +677,48 @@ function renderReport() {
 }
 
 // ============================================================
-//  Import from JSON
+//  Import from JSON → writes into a locker's Sheet
 // ============================================================
 async function importFromFile(e) {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
   let parsed; try { parsed = JSON.parse(await file.text()); } catch (_) { return toast("That file isn't valid JSON."); }
   const incoming = Array.isArray(parsed) ? parsed : (parsed.items || []);
   if (!incoming.length) return toast("No items found in that file.");
-  if (!confirm(`Import ${incoming.length} item(s)? Existing items are kept; duplicates (same name + locker) are skipped.`)) return;
-  const seen = new Set(state.items.map((i) => (i.name + "|" + i.locker).toLowerCase()));
+  let target = ($("cfg-locker-filter").value !== "__all__" ? $("cfg-locker-filter").value : "") || (incoming[0].locker || "");
+  target = (prompt("Import into which locker? (must already exist in Configure ▸ Lockers)", target) || "").trim();
+  if (!target) return;
+  const lk = lockerBySheet(target);
+  if (!lk || !lk.sheetId) return toast(`Create the locker "${target}" first so it has a Google Sheet.`);
+  if (!confirm(`Import ${incoming.length} item(s) into "${target}"? Duplicates (same name) are skipped.`)) return;
+  const seen = new Set(items.filter((i) => i.locker === target).map((i) => i.name.toLowerCase()));
   let added = 0;
   for (const raw of incoming) {
-    const name = (raw.name || "").trim(); const locker = (raw.locker || "Truist Bank").trim();
-    if (!name) continue; const key = (name + "|" + locker).toLowerCase(); if (seen.has(key)) continue; seen.add(key);
-    state.items.push({ id: "it_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), name, locker,
+    const name = (raw.name || "").trim(); if (!name) continue;
+    const key = name.toLowerCase(); if (seen.has(key)) continue; seen.add(key);
+    items.push({ id: "it_" + Math.random().toString(36).slice(2, 10), name, locker: target,
       status: raw.status === "Taken out" ? "Taken out" : "In locker", notes: (raw.notes || "").trim(),
-      insideDate: raw.insideDate || "", outsideDate: raw.outsideDate || "", imageFileId: null });
-    if (!state.lockers.includes(locker)) state.lockers.push(locker);
+      insideDate: raw.insideDate || "", outsideDate: raw.outsideDate || "", photo: raw.photo || raw.detail || "" });
     added++;
   }
-  try { await saveData(); refresh(); toast(`Imported ${added} item(s)${added < incoming.length ? ` (${incoming.length - added} skipped)` : ""}.`); }
-  catch (err) { console.error(err); toast("Saved locally but couldn't sync."); }
+  try { setSync("Writing to the sheet…"); await writeLockerSheet(target); setSync(""); refresh(); toast(`Imported ${added} item(s)${added < incoming.length ? ` (${incoming.length - added} skipped)` : ""}.`); }
+  catch (err) { console.error(err); setSync(""); toast("Couldn't write to the sheet."); }
 }
 
 // ============================================================
 //  Helpers
 // ============================================================
-function allLockerNames() {
-  const s = new Set(state.lockers); state.items.forEach((i) => i.locker && s.add(i.locker));
-  return [...s].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-}
 function filterItems(lf, sf) {
-  let items = state.items.slice();
-  if (lf && lf !== "__all__") items = items.filter((i) => i.locker === lf);
-  if (sf && sf !== "__all__") items = items.filter((i) => i.status === sf);
-  return items;
+  let list = items.slice();
+  if (lf && lf !== "__all__") list = list.filter((i) => i.locker === lf);
+  if (sf && sf !== "__all__") list = list.filter((i) => i.status === sf);
+  return list;
 }
 function fillLockerFilter(sel) {
-  const prev = sel.value, names = allLockerNames();
+  const prev = sel.value, names = state.lockers.map((l) => l.name);
   sel.innerHTML = '<option value="__all__">All lockers</option>' + names.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
   if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
 }
-function fillDatalist() { $("locker-options").innerHTML = allLockerNames().map((l) => `<option value="${esc(l)}">`).join(""); }
+function fillDatalist() { $("locker-options").innerHTML = state.lockers.map((l) => `<option value="${esc(l.name)}">`).join(""); }
 
 function wireUi() {
   $("signin-btn").onclick = signIn;
@@ -549,11 +732,8 @@ function wireUi() {
     if (/^[0-9]$/.test(e.key)) pinKey(e.key);
     else if (e.key === "Backspace") pinKey("back");
   });
-  // home tiles
   document.querySelectorAll(".home-tile").forEach((t) => (t.onclick = () => showView(t.dataset.go)));
-  // tabs
   document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { configTab = t.dataset.tab; renderConfigure(); }));
-  // configure actions
   $("add-user-btn").onclick = () => openUserDialog(null);
   $("add-locker-btn").onclick = () => openLockerDialog(null);
   $("add-item-cfg-btn").onclick = () => openItemDialog(null, $("cfg-locker-filter").value !== "__all__" ? $("cfg-locker-filter").value : "");
@@ -561,26 +741,26 @@ function wireUi() {
   $("cfg-status-filter").onchange = renderConfigItems;
   $("import-btn").onclick = () => $("import-file").click();
   $("import-file").onchange = importFromFile;
-  // access
   $("locker-status-filter").onchange = renderLockerView;
   $("add-item-access-btn").onclick = () => openItemDialog(null, currentLocker);
-  // report
   $("report-scope").onchange = renderReport;
   $("report-status").onchange = renderReport;
   $("print-btn").onclick = () => window.print();
-  // dialogs
+  // item dialog
   $("item-form").onsubmit = saveItem;
   $("cancel-btn").onclick = () => $("item-dialog").close();
   $("delete-item-btn").onclick = deleteItem;
   [...document.getElementsByName("status")].forEach((r) => (r.onchange = updateDateHint));
-  $("f-photo").onchange = (e) => { const f = e.target.files[0]; if (!f) return; pendingPhoto = { file: f, remove: false }; $("photo-preview-img").src = URL.createObjectURL(f); $("photo-preview").hidden = false; };
-  $("remove-photo").onclick = () => { pendingPhoto = { file: null, remove: true }; $("photo-preview").hidden = true; $("f-photo").value = ""; };
+  // user dialog
   $("user-form").onsubmit = saveUser;
   $("user-cancel-btn").onclick = () => $("user-dialog").close();
   $("delete-user-btn").onclick = deleteUser;
+  // locker dialog
   $("locker-form").onsubmit = saveLocker;
   $("locker-cancel-btn").onclick = () => $("locker-dialog").close();
   $("delete-locker-btn").onclick = deleteLocker;
+  $("l-share-btn").onclick = shareLocker;
+  [...document.getElementsByName("l-source")].forEach((r) => (r.onchange = () => { $("l-url").hidden = r.value !== "link" ? true : !(r.checked); const link = [...document.getElementsByName("l-source")].find((x) => x.checked).value === "link"; $("l-url").hidden = !link; }));
 }
 
 function setSync(m) { $("sync-status").textContent = m; }

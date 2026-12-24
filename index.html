@@ -130,6 +130,7 @@
         <select id="locker-status-filter" class="select">
           <option value="__all__">All items</option><option>In locker</option><option>Taken out</option>
         </select>
+        <a id="open-sheet-btn" class="btn btn-ghost btn-sm" target="_blank" rel="noopener" hidden>📄 Open Sheet</a>
         <button id="add-item-access-btn" class="btn btn-primary btn-sm">+ Add item</button>
       </div>
       <div id="locker-items-grid" class="items-grid"></div>
@@ -173,10 +174,7 @@
         </div>
         <small class="hint" id="date-hint"></small>
       </div>
-      <label class="field"><span>Photo (optional)</span>
-        <input type="file" id="f-photo" accept="image/*" capture="environment" />
-        <div id="photo-preview" class="photo-preview" hidden><img id="photo-preview-img" alt="Preview" /><button type="button" id="remove-photo" class="btn btn-ghost btn-sm">Remove photo</button></div>
-      </label>
+      <label class="field"><span>Photo link (optional)</span><input type="url" id="f-photo-link" placeholder="Google Photos or Drive link" /></label>
       <label class="field"><span>Notes (optional)</span><textarea id="f-notes" rows="2" placeholder="Karat, weight, appraisal, etc."></textarea></label>
       <div class="dialog-actions">
         <button type="button" id="delete-item-btn" class="btn btn-danger" hidden>Delete</button>
@@ -210,6 +208,30 @@
     <form id="locker-form" method="dialog">
       <h2 id="locker-dialog-title">Add locker</h2>
       <label class="field"><span>Locker name</span><input type="text" id="l-name" required placeholder="e.g. Truist Bank" /></label>
+
+      <div id="l-create-opts" class="field">
+        <span>Data sheet</span>
+        <div class="status-toggle">
+          <label><input type="radio" name="l-source" value="new" checked /> <span class="pill in">Create a new Google Sheet</span></label>
+          <label><input type="radio" name="l-source" value="link" /> <span class="pill out">Link one by URL</span></label>
+        </div>
+        <input type="url" id="l-url" placeholder="Paste the Google Sheet URL" hidden />
+        <small class="hint">"Create" makes a new Sheet in your Drive. "Link" uses an existing Sheet someone shared with you (paste its URL).</small>
+      </div>
+
+      <div id="l-manage" hidden>
+        <label class="field"><span>Google Sheet</span><a id="l-open" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">📄 Open the Sheet</a></label>
+        <div class="field"><span>Share this locker with a Gmail</span>
+          <div class="share-row">
+            <input type="email" id="l-share-email" list="share-user-options" placeholder="name@gmail.com" />
+            <select id="l-share-role" class="select"><option value="writer">Can edit</option><option value="reader">View only</option></select>
+            <button type="button" id="l-share-btn" class="btn btn-primary btn-sm">Share</button>
+          </div>
+          <datalist id="share-user-options"></datalist>
+          <div id="l-share-list" class="rows"></div>
+        </div>
+      </div>
+
       <div class="dialog-actions">
         <button type="button" id="delete-locker-btn" class="btn btn-danger" hidden>Delete</button>
         <div class="spacer"></div>

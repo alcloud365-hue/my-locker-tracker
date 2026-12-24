@@ -10,11 +10,11 @@ This is what lets people sign in with Google and store data in **their own** Dri
 
 1. Go to **https://console.cloud.google.com/** and sign in.
 2. Top bar → **Select a project** → **New Project** → name it `Locker Tracker` → **Create**.
-3. In the search bar, open **Google Drive API** → click **Enable**.
+3. In the search bar, open **Google Drive API** → click **Enable**. Then do the same for **Google Sheets API** (each locker is a Google Sheet, so the app needs both).
 4. Left menu → **APIs & Services → OAuth consent screen**:
    - User type: **External** → **Create**.
    - App name: `Locker Tracker`. User support email: your email. Developer contact: your email. **Save and continue**.
-   - **Scopes** page: just **Save and continue** (we request `drive.file` at runtime — no need to add it here, and it is *not* a sensitive scope, so no verification/assessment is required).
+   - **Scopes** page: just **Save and continue** (the app requests `drive.file` and `spreadsheets` at runtime — no need to add them here). `drive.file` is non-sensitive; `spreadsheets` is a **sensitive** scope, which is fine for Test users (they just see an "unverified app" notice). You'd only need Google verification before publishing to the general public.
    - **Test users**: add the Gmail addresses of your family members (while the app is in "Testing", only these can sign in — up to 100). **Save and continue**.
 5. Left menu → **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
    - Application type: **Web application**.
@@ -64,13 +64,14 @@ python -m http.server 8000
 
 ## Step 4 — Use it
 - Open your hosted URL, tap **Sign in with Google**, approve the one-time consent.
-- The app creates a **"Locker Tracker Data"** folder in *your* Drive with one JSON file + your photos.
-- Add items, set Locker names, toggle **In locker / Taken out** (dates fill automatically).
+- In **Configure ▸ Lockers**, add a locker — the app creates a **Google Sheet** for it in a **"Locker Tracker Data"** folder in *your* Drive (plus one small JSON file that just remembers your lockers + PIN).
+- Open a locker to add items, toggle **In locker / Taken out** (dates fill automatically). Edits sync to the Google Sheet, and edits made directly in the Sheet show up in the app.
+- **Share a locker:** open it in Configure ▸ Lockers → enter a family member's Gmail → **Share**. That shares just that locker's Sheet with them.
 - **Install to home screen:** phone browser → Share/menu → *Add to Home Screen*.
 
 ## Share with family
 While in "Testing" mode, only the Gmail addresses you listed as **Test users** can sign in — that's your family. Each person's own Google 2-Step Verification is their MFA. Nothing to build.
-To open it to anyone (publishing), you'd click **Publish app** on the consent screen; with only the non-sensitive `drive.file` scope, Google does **not** require a security assessment.
+To open it to anyone (publishing), you'd click **Publish app** on the consent screen and complete Google's verification for the `spreadsheets` scope. For family use you stay in **Testing** mode and skip all of that.
 
 ---
 
