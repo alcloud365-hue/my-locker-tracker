@@ -22,7 +22,8 @@ const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const SHEET_MIME = "application/vnd.google-apps.spreadsheet";
 const HEADER = ["Item", "Status", "Inside Date", "Outside Date", "Notes", "Photo"];
-const IN = "In box", OUT = "Taken out", ALL = "";
+const IN = "In box", OUT = "Taken out", ALL = "";   // as stored in the Sheet
+const LABEL = { [IN]: "In Safe", [OUT]: "Checked-Out" };   // as shown on screen
 
 const $ = (id) => document.getElementById(id);
 const icon = (name) => `<svg class="ico" aria-hidden="true"><use href="#i-${name}" /></svg>`;
@@ -165,7 +166,7 @@ const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 function rowToItem(row, box, index) {
   const cell = (i) => String(row[i] ?? "").trim();
   if (!cell(0)) return null;
-  return { id: `${box}|${index}`, box, row: index, name: cell(0), status: cell(1).toLowerCase() === "taken out" ? OUT : IN, insideDate: cell(2), outsideDate: cell(3), notes: cell(4), photo: cell(5) };
+  return { id: `${box}|${index}`, box, row: index, name: cell(0), status: /^(taken|checked)[ -]?out$/i.test(cell(1)) ? OUT : IN, insideDate: cell(2), outsideDate: cell(3), notes: cell(4), photo: cell(5) };
 }
 const itemToRow = (it) => [it.name, it.status, it.insideDate || "", it.outsideDate || "", it.notes || "", it.photo || ""];
 
@@ -376,7 +377,7 @@ function choices(id, options, value, onPick) {
   }));
 }
 const filterChips = (id, key, options) => choices(id, options, filters[key], (v) => { filters[key] = v; render(); });
-const statusOptions = [[ALL, "All items"], [IN, "In box"], [OUT, "Taken out"]];
+const statusOptions = [[ALL, "All items"], [IN, LABEL[IN]], [OUT, LABEL[OUT]]];
 const boxOptions = () => [[ALL, "All boxes"], ...state.lockers.map((b) => [b.name, b.name])];
 
 // ============================================================
@@ -385,13 +386,13 @@ const boxOptions = () => [[ALL, "All boxes"], ...state.lockers.map((b) => [b.nam
 const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 const statusLine = (it) => it.status === OUT
-  ? `<span class="is-out">Taken out${it.outsideDate ? " " + esc(nice(it.outsideDate)) : ""}</span>`
-  : `In box${it.insideDate ? " since " + esc(nice(it.insideDate)) : ""}`;
+  ? `<span class="is-out">${LABEL[OUT]}${it.outsideDate ? " " + esc(nice(it.outsideDate)) : ""}</span>`
+  : `${LABEL[IN]}${it.insideDate ? " since " + esc(nice(it.insideDate)) : ""}`;
 
 function renderHome() {
   const out = items.filter((i) => i.status === OUT);
   $("home-summary").innerHTML = state.lockers.length
-    ? `<b>${count(items.length - out.length, "item")}</b> in ${count(state.lockers.length, "box", "boxes")}, <b>${out.length}</b> taken out.`
+    ? `<b>${count(items.length - out.length, "item")}</b> in ${count(state.lockers.length, "box", "boxes")}, <b>${out.length}</b> checked out.`
     : "Start by adding your first safe deposit box in Configure.";
   out.sort((a, b) => b.outsideDate.localeCompare(a.outsideDate));
   $("home-out").hidden = !out.length;
@@ -431,7 +432,7 @@ function renderAccess() {
   const el = $("access-boxes");
   const doors = state.lockers.map((b) => {
     const list = items.filter((i) => i.box === b.name), out = list.filter((i) => i.status === OUT).length;
-    return door(b.name, [b.address, `${list.length - out} in box, ${out} taken out`], () => showView("box", b.name));
+    return door(b.name, [b.address, `${list.length - out} in safe, ${out} checked out`], () => showView("box", b.name));
   });
   if (!doors.length) doors.push(door("Add your first box", ["Give it a name and the branch address"], () => openBox(null)));
   el.replaceChildren(...doors);
@@ -486,10 +487,10 @@ function renderReport() {
     total += list.length;
     if (!list.length) return "";
     return `<h3>${esc(b.name)}</h3><p class="fine">${b.address ? esc(b.address) + ". " : ""}${count(list.length, "item")}.</p>
-      <table><thead><tr><th>Item</th><th>Status</th><th>Placed in</th><th>Taken out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
-      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}">${i.status}</td><td class="nowrap" data-l="Placed in">${esc(nice(i.insideDate))}</td><td class="nowrap" data-l="Taken out">${esc(nice(i.outsideDate))}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
+      <table><thead><tr><th>Item</th><th>Status</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
+      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}">${LABEL[i.status]}</td><td class="nowrap" data-l="Date in">${esc(nice(i.insideDate))}</td><td class="nowrap" data-l="Date out">${esc(nice(i.outsideDate))}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
   });
-  $("report-output").innerHTML = `<h2>Safe Deposit Box Inventory</h2><p class="fine">${esc(nice(today()))}. ${count(total, "item")}${filters.reportStatus ? ", " + filters.reportStatus.toLowerCase() : ""}.</p>${parts.join("") || `<p class="empty">No items match.</p>`}`;
+  $("report-output").innerHTML = `<h2>Safe Deposit Box Inventory</h2><p class="fine">${esc(nice(today()))}. ${count(total, "item")}${filters.reportStatus ? ", " + LABEL[filters.reportStatus].toLowerCase() : ""}.</p>${parts.join("") || `<p class="empty">No items match.</p>`}`;
 }
 function printReport() {
   const title = document.title;
@@ -581,7 +582,7 @@ function drawItemForm() {
   $("i-pick").hidden = !picking; $("i-details").hidden = picking;
   $("item-form").querySelector("footer").hidden = picking && action === "modify";   // choosing an item opens it
   $("i-date").textContent = item
-    ? [item.insideDate && `Placed in ${nice(item.insideDate)}`, item.outsideDate && `Taken out ${nice(item.outsideDate)}`].filter(Boolean).join(". ")
+    ? [item.insideDate && `Date in: ${nice(item.insideDate)}`, item.outsideDate && `Date out: ${nice(item.outsideDate)}`].filter(Boolean).join(". ")
     : action === "modify" ? "" : `${action === "take" ? "Check-out" : "Check-in"} date: ${nice(today())}`;
   formError($("item-form"));
   if (picking) drawPicker();
@@ -606,7 +607,7 @@ async function pickItem(it, already) {
   if (it.status === already) {
     const take = already === OUT, date = take ? it.outsideDate : it.insideDate;
     const go = await ask(`This item is already checked ${take ? "out" : "in"}`,
-      `${it.name}\n${take ? "Checked out" : "In the box since"}: ${date ? nice(date) : "no date recorded"}`,
+      `${it.name}\n${take ? "Checked out" : "In safe since"}: ${date ? nice(date) : "no date recorded"}`,
       [["", "OK"], ["update", "Change the date to today", "quiet"]]);
     if (go !== "update") return;
   }
