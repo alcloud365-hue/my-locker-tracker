@@ -76,6 +76,7 @@ button { cursor: pointer; }
 .bar h1 { flex: 1; font-size: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; }
 .view { width: 100%; max-width: 912px; margin: 0 auto; padding: 22px 16px 72px; }
 .summary { color: var(--soft); margin-bottom: 18px; }
+#box-address { white-space: pre-line; }
 .summary b { color: var(--ink); }
 .view h2 { font-size: 22px; margin: 34px 0 8px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; color: var(--soft); }

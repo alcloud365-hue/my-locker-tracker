@@ -136,6 +136,7 @@ async function changeRegistry(change) {
   try { await saveRegistry(); } catch (e) { state = before; throw e; }
 }
 const boxNamed = (name) => state.lockers.find((l) => l.name === name);
+const boxNumber = (b) => (b.number ? `Safe Box Number ${b.number}` : "");
 const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 
 // ============================================================
@@ -409,7 +410,7 @@ function renderConfigure() {
     "Add the family members you share boxes with.");
 
   $("boxes-count").textContent = count(state.lockers.length, "box", "boxes");
-  fillRows($("boxes-list"), state.lockers.map((b) => ({ title: b.name, lines: [b.address, b.sheetId ? count(items.filter((i) => i.box === b.name).length, "item") : "No Google Sheet yet"], open: () => openBox(b) })),
+  fillRows($("boxes-list"), state.lockers.map((b) => ({ title: b.name, lines: [b.address, boxNumber(b) || "Safe Box Number missing. Tap to add it.", b.sheetId ? count(items.filter((i) => i.box === b.name).length, "item") : "No Google Sheet yet"], open: () => openBox(b) })),
     "Add a box to get started. The app makes a folder and a Google Sheet for it in your Drive.");
 
   filterChips("cfg-box-filter", "cfgBox", state.lockers.length > 1 ? boxOptions() : []);
@@ -432,7 +433,7 @@ function renderAccess() {
   const el = $("access-boxes");
   const doors = state.lockers.map((b) => {
     const list = items.filter((i) => i.box === b.name), out = list.filter((i) => i.status === OUT).length;
-    return door(b.name, [b.address, `${list.length - out} in safe, ${out} checked out`], () => showView("box", b.name));
+    return door(b.name, [b.address, boxNumber(b), `${list.length - out} in safe, ${out} checked out`], () => showView("box", b.name));
   });
   if (!doors.length) doors.push(door("Add your first box", ["Give it a name and the branch address"], () => openBox(null)));
   el.replaceChildren(...doors);
@@ -446,7 +447,7 @@ function door(title, lines, onclick) {
 function renderBox() {
   const box = boxNamed(currentBox);
   if (!box) return showView("access", "", "replace");
-  $("box-address").textContent = box.address || "";
+  $("box-address").textContent = [box.address, boxNumber(box)].filter(Boolean).join("\n");
   $("open-sheet").hidden = !box.sheetId;
   $("open-sheet").href = sheetUrl(box.sheetId);
   filterChips("box-status-filter", "boxStatus", statusOptions);
@@ -486,7 +487,7 @@ function renderReport() {
     const list = pickItems({ box: b.name, status: filters.reportStatus }).sort(byName);
     total += list.length;
     if (!list.length) return "";
-    return `<h3>${esc(b.name)}</h3><p class="fine">${b.address ? esc(b.address) + ". " : ""}${count(list.length, "item")}.</p>
+    return `<h3>${esc(b.name)}</h3><p class="fine">${[b.address, boxNumber(b)].filter(Boolean).map((l) => esc(l) + ". ").join("")}${count(list.length, "item")}.</p>
       <table><thead><tr><th>Item</th><th>Status</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
       `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}">${LABEL[i.status]}</td><td class="nowrap" data-l="Date in">${esc(nice(i.insideDate))}</td><td class="nowrap" data-l="Date out">${esc(nice(i.outsideDate))}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
   });
@@ -736,7 +737,7 @@ let editBox = null, boxSource = "new", shareRole = "writer";
 function openBox(b) {
   editBox = b; boxSource = "new"; shareRole = "writer";
   $("box-title").textContent = b ? "Edit Safe Deposit Box" : "Add Safe Deposit Box";
-  $("b-name").value = b?.name || ""; $("b-address").value = b?.address || "";
+  $("b-name").value = b?.name || ""; $("b-address").value = b?.address || ""; $("b-number").value = b?.number || "";
   $("b-link").value = ""; $("b-email").value = "";
   $("b-source-field").hidden = Boolean(b);
   $("b-manage").hidden = !b?.sheetId;
@@ -765,14 +766,15 @@ function drawSource() {
 function saveBox(e) {
   e.preventDefault();
   submitForm($("box-form"), async () => {
-    const name = $("b-name").value.trim(), address = $("b-address").value.trim();
-    if (!name) throw friendly("Enter a name for the box.");
-    if (!address) throw friendly("Enter the bank or branch address.");
+    const name = $("b-name").value.trim(), address = $("b-address").value.trim(), number = $("b-number").value.trim();
+    for (const [id, value, message] of [["b-name", name, "Enter a name for the box."], ["b-address", address, "Enter the bank or branch address."], ["b-number", number, "Enter the Safe Box Number."]]) {
+      if (!value) { $(id).focus(); throw friendly(message); }
+    }
     if (state.lockers.some((l) => l.name !== editBox?.name && sameName(l.name, name))) throw friendly("You already have a box with that name.");
 
     if (editBox) {
       const old = editBox.name;
-      await changeRegistry(() => Object.assign(boxNamed(old), { name, address }));
+      await changeRegistry(() => Object.assign(boxNamed(old), { name, address, number }));
       if (name !== old) {
         items.forEach((i) => { if (i.box === old) i.box = name; });
         if (filters.cfgBox === old) filters.cfgBox = name;
@@ -783,7 +785,7 @@ function saveBox(e) {
     }
 
     const box = boxSource === "link" ? await linkSheet($("b-link").value.trim()) : await createBoxFolder(name);
-    await changeRegistry(() => state.lockers.push({ ...box, name, address, sheetUrl: sheetUrl(box.sheetId) }));
+    await changeRegistry(() => state.lockers.push({ ...box, name, address, number, sheetUrl: sheetUrl(box.sheetId) }));
     await syncBox(boxNamed(name));
     return `${name} is ready.`;
   });
