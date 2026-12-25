@@ -176,10 +176,17 @@
         <datalist id="item-name-options"></datalist>
       </label>
       <small class="hint" id="date-hint"></small>
-      <label class="field"><span>Photo link (optional)</span><input type="url" id="f-photo-link" placeholder="Google Photos or Drive link" /></label>
-      <div class="field"><span>Or take a photo</span>
-        <input type="file" id="f-photo-file" accept="image/*" capture="environment" />
-        <div id="photo-preview" class="photo-preview" hidden><img id="photo-preview-img" alt="Preview" /></div>
+      <div id="photo-section">
+        <label class="field"><span>Photo link (optional)</span><input type="url" id="f-photo-link" placeholder="Google Photos or Drive link" /></label>
+        <div class="field"><span>Or add a photo</span>
+          <div class="photo-btns">
+            <button type="button" id="choose-file-btn" class="btn btn-ghost btn-sm">📁 Choose a file</button>
+            <button type="button" id="take-photo-btn" class="btn btn-ghost btn-sm">📷 Take a Photo</button>
+          </div>
+          <input type="file" id="f-photo-file" accept="image/*" hidden />
+          <input type="file" id="f-photo-camera" accept="image/*" capture="environment" hidden />
+          <div id="photo-preview" class="photo-preview" hidden><img id="photo-preview-img" alt="Preview" /></div>
+        </div>
       </div>
       <label class="field"><span>Notes (optional)</span><textarea id="f-notes" rows="2" placeholder="Karat, weight, appraisal, etc."></textarea></label>
       <div class="dialog-actions">

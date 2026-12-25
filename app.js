@@ -319,21 +319,10 @@ function resetPin() {
 }
 function lockApp() { $("app-screen").hidden = true; startPinFlow(); }
 
-let cameraAsked = false;
-async function requestCameraPermission() {
-  if (cameraAsked) return; cameraAsked = true;
-  try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-    s.getTracks().forEach((t) => t.stop());   // we only wanted the permission; capture uses the native camera
-  } catch (_) { /* denied or unavailable — the Take a Photo button still works */ }
-}
-
 function enterApp() {
   $("pin-screen").hidden = true; $("app-screen").hidden = false;
   $("pin-error").textContent = "Incorrect PIN. Try again.";
   showView("home");
-  requestCameraPermission();
 }
 
 // ============================================================
@@ -512,11 +501,16 @@ function openItemDialog(id, defaultLocker) {
   // action: existing taken-out -> "take"; existing in-box -> "place"; new item -> "new"
   $("f-status").value = it ? (it.status === "Taken out" ? "take" : "place") : "new";
   pendingPhotoFile = null;
-  $("f-photo-file").value = "";
+  $("f-photo-file").value = ""; $("f-photo-camera").value = "";
   showDialogPhotoPreview(it ? it.photo : "");
+  togglePhotoSection();
   $("delete-item-btn").hidden = !it;
   updateDateHint();
   $("item-dialog").showModal();
+}
+function togglePhotoSection() {
+  // Photo options appear only for "New Item to list"
+  $("photo-section").hidden = $("f-status").value !== "new";
 }
 function showDialogPhotoPreview(photo) {
   const url = photoThumbUrl(photo);
@@ -848,16 +842,21 @@ function wireUi() {
   $("item-form").onsubmit = saveItem;
   $("cancel-btn").onclick = () => $("item-dialog").close();
   $("delete-item-btn").onclick = deleteItem;
-  $("f-status").onchange = () => { updateDateHint(); maybeWarnAlreadyOut(); };
+  $("f-status").onchange = () => { updateDateHint(); maybeWarnAlreadyOut(); togglePhotoSection(); };
   $("f-name").onchange = maybeWarnAlreadyOut;
   $("f-locker").onchange = () => { fillItemNameOptions($("f-locker").value); maybeWarnAlreadyOut(); };
   $("f-photo-link").oninput = () => { if (!pendingPhotoFile) showDialogPhotoPreview($("f-photo-link").value.trim()); };
-  $("f-photo-file").onchange = (e) => {
-    const f = e.target.files[0]; if (!f) { pendingPhotoFile = null; $("photo-preview").hidden = true; return; }
+  $("choose-file-btn").onclick = () => $("f-photo-file").click();
+  $("take-photo-btn").onclick = () => $("f-photo-camera").click();   // opens the camera; it asks permission at this moment
+  const onPhotoPicked = (e) => {
+    const f = e.target.files[0]; if (!f) return;
     pendingPhotoFile = f;
+    $("photo-preview-img").onerror = null;
     $("photo-preview-img").src = URL.createObjectURL(f);
     $("photo-preview").hidden = false;
   };
+  $("f-photo-file").onchange = onPhotoPicked;
+  $("f-photo-camera").onchange = onPhotoPicked;
   // user dialog
   $("user-form").onsubmit = saveUser;
   $("user-cancel-btn").onclick = () => $("user-dialog").close();

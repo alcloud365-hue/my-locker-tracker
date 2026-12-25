@@ -64,6 +64,7 @@ body {
   width: 100%;
   text-align: center;
 }
+.photo-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .share-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .share-row input[type=email] { flex: 1 1 160px; }
 .item-photo { text-decoration: none; margin-left: 4px; }
