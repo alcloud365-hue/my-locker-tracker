@@ -601,7 +601,7 @@ function renderItems(el, list, { showBox, keepOrder, move }) {
   list.forEach((it) => {
     const div = document.createElement("div"), movable = move && canChange(boxNamed(it.box));
     div.className = "row";
-    div.innerHTML = `<button type="button" class="row-open">${thumb(it)}<span class="row-text"><b>${esc(it.name)}</b><span>${statusLine(it)}</span>${showBox ? `<span>${esc(it.box)}</span>` : ""}${it.notes ? `<span>${esc(it.notes)}</span>` : ""}</span></button>${movable ? `<button type="button" class="btn quiet small">${it.status === OUT ? "Check-in" : "Check-Out"}</button>` : ""}`;
+    div.innerHTML = `<button type="button" class="row-open">${thumb(it)}<span class="row-text"><b>${esc(it.name)}</b><span>${statusLine(it)}</span>${showBox ? `<span>${esc(it.box)}</span>` : ""}${it.notes ? `<span>${esc(it.notes)}</span>` : ""}</span></button>${movable ? `<button type="button" class="btn quiet small">${it.status === OUT ? "Check-In" : "Check-Out"}</button>` : ""}`;
     div.children[0].onclick = () => openItem(it);
     if (movable) div.children[1].onclick = () => quickMove(it);
     el.append(div);
@@ -610,7 +610,7 @@ function renderItems(el, list, { showBox, keepOrder, move }) {
 }
 async function quickMove(it) {
   const take = it.status === IN;
-  const yes = await ask(`Check ${take ? "out" : "in"} ${it.name}?`, `${it.box}\nThe date will be ${nice(today())}.`, [["yes", take ? "Check-Out" : "Check-in"], ["", "Cancel"]]);
+  const yes = await ask(`Check ${take ? "out" : "in"} ${it.name}?`, `${it.box}\nThe date will be ${nice(today())}.`, [["yes", take ? "Check-Out" : "Check-In"], ["", "Cancel"]]);
   if (!yes) return;
   try { await changeItem(it, moveChanges(take ? "take" : "place")); toast(`${it.name} is checked ${take ? "out" : "in"}.`); }
   catch (e) { toast(explain(e, "That couldn't be saved. Please try again.")); }
@@ -738,7 +738,7 @@ function ask(title, body, options = [["ok", "OK"]]) {
 // The form has three uses: checking in or out (Access Box), adding a new item, and
 // changing an existing one (Configure). action is place, take, new or modify.
 let draft = null;   // { item, action, box, picked, file, photo }
-const CHECK = [["place", "Check-in Valuable"], ["take", "Check-Out Valuable"]];
+const CHECK = [["place", "Check-In Valuable"], ["take", "Check-Out Valuable"]];
 const MANAGE = [["new", "Add New Valuable"], ["modify", "Modify Existing"]];
 function openItem(item, box, action = item ? "" : "new") {
   const readOnly = Boolean(item) && (item.archived || !canChange(boxNamed(item.box)));
@@ -771,7 +771,7 @@ function drawItemForm() {
   $("item-form").querySelector("footer").hidden = draft.readOnly || (picking && action === "modify");   // choosing an item opens it
   $("i-date").textContent = item
     ? [item.insideDate && `Date in: ${nice(item.insideDate)}`, item.outsideDate && `Date out: ${nice(item.outsideDate)}`].filter(Boolean).join(". ")
-    : action === "modify" ? "" : `${action === "take" ? "Check-out" : "Check-in"} date: ${nice(today())}`;
+    : action === "modify" ? "" : `${action === "take" ? "Check-out" : "Check-In"} date: ${nice(today())}`;
   formError($("item-form"));
   if (picking) drawPicker();
 }
@@ -779,7 +779,7 @@ function drawPicker() {
   const already = { take: OUT, place: IN }[draft.action];
   const list = pickItems({ box: draft.box, search: $("i-search").value }).sort((a, b) => (a.status === already) - (b.status === already) || byName(a, b));
   const el = $("i-list");
-  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No valuable matches that search." : "Nothing is listed in this box yet. Add valuables in Configure."}</p>`;
+  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No valuable matches that search." : "Nothing is listed in this box yet. Use Add Valuable first."}</p>`;
   list.forEach((it) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "pick";
@@ -1182,6 +1182,7 @@ function wire() {
   $("add-box-btn").onclick = () => openBox(null);
   $("add-item-cfg-btn").onclick = () => openItem(null, filters.cfgBox);
   $("check-in-btn").onclick = () => openItem(null, currentBox, "place");
+  $("add-item-box-btn").onclick = () => openItem(null, currentBox);
   $("check-out-btn").onclick = () => openItem(null, currentBox, "take");
   $("import-btn").onclick = () => $("import-file").click();
   $("import-file").onchange = importFile;

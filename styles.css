@@ -111,6 +111,11 @@ button { cursor: pointer; }
 
 .check-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .check-row .btn { min-height: 54px; padding: 0 8px; }
+.check-row .btn:last-child { grid-column: 1 / -1; }
+@media (min-width: 720px) {
+  .check-row { grid-template-columns: repeat(3, 1fr); }
+  .check-row .btn:last-child { grid-column: auto; }
+}
 
 /* ---------- Doors ---------- */
 .doors { display: grid; gap: 6px; padding: 6px; border-radius: 8px; background: #02251a; }
