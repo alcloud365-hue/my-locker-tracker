@@ -16,7 +16,7 @@
   <section id="auth-screen" class="screen auth-screen">
     <div class="auth-card">
       <img class="logo-img" src="logo.webp" alt="My Locker Tracker logo" />
-      <p class="tagline">Keep track of what's in your safe deposit lockers.</p>
+      <p class="tagline">Keep track of what's in your safe deposit boxes.</p>
       <div class="privacy-badge">
         <span class="lock">🛡️</span>
         <span>Your data is stored <strong>only in your own Google Drive</strong>. No other server ever sees it.</span>
@@ -65,12 +65,12 @@
         <button class="home-tile" data-go="configure">
           <span class="tile-emoji">⚙️</span>
           <span class="tile-title">Configure</span>
-          <span class="tile-sub">Users · Lockers · Items</span>
+          <span class="tile-sub">Users · Safe Deposit Boxes · Items</span>
         </button>
         <button class="home-tile" data-go="access">
           <span class="tile-emoji">🗄️</span>
-          <span class="tile-title">Access Locker</span>
-          <span class="tile-sub">Open a locker · add / remove items</span>
+          <span class="tile-title">Access Box</span>
+          <span class="tile-sub">Open a box · add / remove items</span>
         </button>
         <button class="home-tile" data-go="report">
           <span class="tile-emoji">📄</span>
@@ -85,7 +85,7 @@
     <main id="view-configure" class="view" hidden>
       <div class="tabs">
         <button class="tab active" data-tab="users">Users</button>
-        <button class="tab" data-tab="lockers">Lockers</button>
+        <button class="tab" data-tab="lockers">Safe Deposit Boxes</button>
         <button class="tab" data-tab="items">Items</button>
       </div>
 
@@ -96,7 +96,7 @@
       </div>
 
       <div id="tab-lockers" class="tabpane" hidden>
-        <div class="pane-head"><span id="lockers-count" class="muted"></span><button id="add-locker-btn" class="btn btn-primary btn-sm">+ Add locker</button></div>
+        <div class="pane-head"><span id="lockers-count" class="muted"></span><button id="add-locker-btn" class="btn btn-primary btn-sm">+ Add box</button></div>
         <div id="lockers-list" class="rows"></div>
       </div>
 
@@ -105,7 +105,7 @@
           <div class="filters">
             <select id="cfg-locker-filter" class="select"></select>
             <select id="cfg-status-filter" class="select">
-              <option value="__all__">All</option><option>In locker</option><option>Taken out</option>
+              <option value="__all__">All</option><option>In box</option><option>Taken out</option>
             </select>
           </div>
           <div class="pane-actions">
@@ -127,13 +127,13 @@
     <main id="view-locker" class="view" hidden>
       <div class="pane-head">
         <select id="locker-status-filter" class="select">
-          <option value="__all__">All items</option><option>In locker</option><option>Taken out</option>
+          <option value="__all__">All items</option><option>In box</option><option>Taken out</option>
         </select>
         <a id="open-sheet-btn" class="btn btn-ghost btn-sm" target="_blank" rel="noopener" hidden>📄 Open Sheet</a>
         <button id="add-item-access-btn" class="btn btn-primary btn-sm">+ Add item</button>
       </div>
       <div id="locker-items-grid" class="items-grid"></div>
-      <div id="locker-empty" class="empty-state" hidden><div class="empty-emoji">📭</div><p>No items in this locker yet.</p></div>
+      <div id="locker-empty" class="empty-state" hidden><div class="empty-emoji">📭</div><p>No items in this box yet.</p></div>
     </main>
 
     <!-- ---- PDF REPORT ---- -->
@@ -141,12 +141,12 @@
       <div class="report-controls no-print">
         <label class="field inline">
           <span>Scope</span>
-          <select id="report-scope" class="select"><option value="__all__">All lockers</option></select>
+          <select id="report-scope" class="select"><option value="__all__">All boxes</option></select>
         </label>
         <label class="field inline">
           <span>Show</span>
           <select id="report-status" class="select">
-            <option value="__all__">All items</option><option>In locker</option><option>Taken out</option>
+            <option value="__all__">All items</option><option>In box</option><option>Taken out</option>
           </select>
         </label>
         <button id="print-btn" class="btn btn-primary">🖨️ Print / Save as PDF</button>
@@ -162,13 +162,13 @@
     <form id="item-form" method="dialog">
       <h2 id="dialog-title">Add item</h2>
       <label class="field"><span>Item name</span><input type="text" id="f-name" required placeholder="e.g. Gold earring set" /></label>
-      <label class="field"><span>Locker</span>
+      <label class="field"><span>Safe Deposit Box</span>
         <input type="text" id="f-locker" list="locker-options" required placeholder="e.g. Truist Bank" />
         <datalist id="locker-options"></datalist>
       </label>
       <div class="field"><span>Status</span>
         <div class="status-toggle">
-          <label><input type="radio" name="status" value="In locker" checked /> <span class="pill in">In locker</span></label>
+          <label><input type="radio" name="status" value="In box" checked /> <span class="pill in">In box</span></label>
           <label><input type="radio" name="status" value="Taken out" /> <span class="pill out">Taken out</span></label>
         </div>
         <small class="hint" id="date-hint"></small>
@@ -206,8 +206,9 @@
   <!-- ===== Locker dialog ===== -->
   <dialog id="locker-dialog" class="dialog">
     <form id="locker-form" method="dialog">
-      <h2 id="locker-dialog-title">Add locker</h2>
-      <label class="field"><span>Locker name</span><input type="text" id="l-name" required placeholder="e.g. Truist Bank" /></label>
+      <h2 id="locker-dialog-title">Add Safe Deposit Box</h2>
+      <label class="field"><span>Safe Deposit Box name</span><input type="text" id="l-name" required placeholder="e.g. Truist Bank" /></label>
+      <label class="field"><span>Bank / branch address</span><input type="text" id="l-address" required placeholder="e.g. Truist Bank, 123 Main St, Charlotte NC" /></label>
 
       <div id="l-create-opts" class="field">
         <span>Data sheet</span>
@@ -221,7 +222,7 @@
 
       <div id="l-manage" hidden>
         <label class="field"><span>Google Sheet</span><a id="l-open" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">📄 Open the Sheet</a></label>
-        <div class="field"><span>Share this locker with a Gmail</span>
+        <div class="field"><span>Share this box with a Gmail</span>
           <div class="share-row">
             <input type="email" id="l-share-email" list="share-user-options" placeholder="name@gmail.com" />
             <select id="l-share-role" class="select"><option value="writer">Can edit</option><option value="reader">View only</option></select>

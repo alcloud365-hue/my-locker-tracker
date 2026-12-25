@@ -132,7 +132,7 @@ async function loadData() {
   state = {
     security: j.security || null,
     users: j.users || [],
-    // migrate: old versions stored plain locker-name strings
+    // migrate: old versions stored plain box-name strings
     lockers: (j.lockers || []).map((l) => typeof l === "string" ? { name: l, sheetId: "", sheetUrl: "" } : l),
   };
 }
@@ -196,7 +196,7 @@ function sheetEditUrl(id) { return `https://docs.google.com/spreadsheets/d/${id}
 function rowToItem(r, lockerName) {
   const name = (r[0] || "").toString().trim();
   if (!name) return null;
-  const status = (r[1] || "").toString().trim() === "Taken out" ? "Taken out" : "In locker";
+  const status = (r[1] || "").toString().trim() === "Taken out" ? "Taken out" : "In box";
   return {
     id: "it_" + Math.random().toString(36).slice(2, 10),
     locker: lockerName, name, status,
@@ -236,7 +236,7 @@ async function signIn() {
     setSync("Connecting to Google…");
     await getToken();
     await loadData();
-    setSync("Reading your lockers…");
+    setSync("Reading your boxes…");
     await loadAllItems();
     setSync("");
     $("auth-screen").hidden = true;
@@ -332,7 +332,7 @@ const VIEWS = ["home", "configure", "access", "locker", "report"];
 function showView(name) {
   currentView = name;
   VIEWS.forEach((v) => { const el = $("view-" + v); if (el) el.hidden = v !== name; });
-  const titles = { home: "My Locker Tracker", configure: "Configure", access: "Access Locker", locker: currentLocker || "Locker", report: "PDF Report" };
+  const titles = { home: "My Locker Tracker", configure: "Configure", access: "Access Safe Deposit Box", locker: currentLocker || "Safe Deposit Box", report: "PDF Report" };
   $("view-title").textContent = titles[name];
   $("back-btn").hidden = name === "home";
   refresh();
@@ -354,11 +354,11 @@ function refresh() {
 // ============================================================
 function renderHome() {
   const total = items.length;
-  const inCt = items.filter((i) => i.status === "In locker").length;
+  const inCt = items.filter((i) => i.status === "In box").length;
   const lk = state.lockers.length;
   $("home-summary").textContent = lk
-    ? `${total} items · ${inCt} in locker · ${total - inCt} taken out · ${lk} locker${lk !== 1 ? "s" : ""}`
-    : "No lockers yet — open Configure ▸ Lockers to add your first one.";
+    ? `${total} items · ${inCt} in box · ${total - inCt} taken out · ${lk} box${lk !== 1 ? "es" : ""}`
+    : "No boxes yet — open Configure ▸ Safe Deposit Boxes to add your first one.";
 }
 
 // ============================================================
@@ -383,19 +383,19 @@ function renderUsers() {
     row.innerHTML = `<div class="row-main"><span class="row-title">${esc(u.name)}</span><span class="row-sub">${esc(u.email)}${u.phone ? " · " + esc(u.phone) : ""}</span></div><span class="row-badge">${esc(u.role || "")}</span>`;
     box.appendChild(row);
   });
-  if (!state.users.length) box.innerHTML = `<p class="muted small">No users yet. Add the family members you'll share lockers with, so you can pick them quickly when sharing.</p>`;
+  if (!state.users.length) box.innerHTML = `<p class="muted small">No users yet. Add the family members you'll share Safe Deposit Boxes with, so you can pick them quickly when sharing.</p>`;
 }
 
 function renderLockers() {
-  $("lockers-count").textContent = `${state.lockers.length} locker${state.lockers.length !== 1 ? "s" : ""}`;
+  $("lockers-count").textContent = `${state.lockers.length} Safe Deposit Box${state.lockers.length !== 1 ? "es" : ""}`;
   const box = $("lockers-list"); box.innerHTML = "";
   state.lockers.forEach((lk) => {
     const count = items.filter((i) => i.locker === lk.name).length;
     const row = document.createElement("div"); row.className = "row"; row.onclick = () => openLockerDialog(lk.name);
-    row.innerHTML = `<div class="row-main"><span class="row-title">${esc(lk.name)}</span><span class="row-sub">${count} item${count !== 1 ? "s" : ""}${lk.sheetId ? "" : " · no sheet yet"}</span></div><span class="row-badge">Edit</span>`;
+    row.innerHTML = `<div class="row-main"><span class="row-title">${esc(lk.name)}</span><span class="row-sub">${lk.address ? esc(lk.address) + " · " : ""}${count} item${count !== 1 ? "s" : ""}${lk.sheetId ? "" : " · no sheet yet"}</span></div><span class="row-badge">Edit</span>`;
     box.appendChild(row);
   });
-  if (!state.lockers.length) box.innerHTML = `<p class="muted small">No lockers yet. Add one, e.g. "Truist Bank" — the app creates a Google Sheet for it.</p>`;
+  if (!state.lockers.length) box.innerHTML = `<p class="muted small">No Safe Deposit Boxes yet. Add one, e.g. "Truist Bank" — the app creates a Google Sheet for it.</p>`;
 }
 
 function renderConfigItems() {
@@ -409,18 +409,18 @@ function renderConfigItems() {
 // ============================================================
 function renderAccessLockers() {
   const box = $("access-lockers"); box.innerHTML = "";
-  if (!state.lockers.length) { box.innerHTML = `<p class="muted">No lockers yet. Add one in Configure ▸ Lockers.</p>`; return; }
+  if (!state.lockers.length) { box.innerHTML = `<p class="muted">No Safe Deposit Boxes yet. Add one in Configure ▸ Safe Deposit Boxes.</p>`; return; }
   state.lockers.forEach((lk) => {
     const list = items.filter((i) => i.locker === lk.name);
-    const inCt = list.filter((i) => i.status === "In locker").length;
+    const inCt = list.filter((i) => i.status === "In box").length;
     const card = document.createElement("div"); card.className = "locker-card"; card.onclick = () => { currentLocker = lk.name; showView("locker"); };
-    card.innerHTML = `<div class="lk-name">🗄️ ${esc(lk.name)}</div><div class="lk-meta">${list.length} items · ${inCt} in locker · ${list.length - inCt} taken out</div>`;
+    card.innerHTML = `<div class="lk-name">🗄️ ${esc(lk.name)}</div>${lk.address ? `<div class="lk-addr">${esc(lk.address)}</div>` : ""}<div class="lk-meta">${list.length} items · ${inCt} in box · ${list.length - inCt} taken out</div>`;
     box.appendChild(card);
   });
 }
 
 function renderLockerView() {
-  $("view-title").textContent = currentLocker || "Locker";
+  $("view-title").textContent = currentLocker || "Safe Deposit Box";
   const lk = state.lockers.find((l) => l.name === currentLocker);
   const openBtn = $("open-sheet-btn");
   if (lk && lk.sheetId) { openBtn.hidden = false; openBtn.href = lk.sheetUrl || sheetEditUrl(lk.sheetId); }
@@ -439,7 +439,7 @@ function renderItemsInto(grid, list) {
   grid.innerHTML = "";
   list.sort((a, b) => (a.locker || "").localeCompare(b.locker || "", undefined, { numeric: true }) || a.name.localeCompare(b.name));
   for (const it of list) {
-    const inL = it.status === "In locker";
+    const inL = it.status === "In box";
     const dl = inL ? (it.insideDate ? `Placed: ${it.insideDate}` : "") : (it.outsideDate ? `Taken out: ${it.outsideDate}` : "");
     const card = document.createElement("div"); card.className = "item-card"; card.onclick = () => openItemDialog(it.id);
     const photo = it.photo && /^https?:\/\//i.test(it.photo)
@@ -448,7 +448,7 @@ function renderItemsInto(grid, list) {
       <div class="item-thumb">💍</div>
       <div class="item-body">
         <p class="item-name">${esc(it.name)} ${photo}</p>
-        <div class="item-meta"><span>${esc(it.locker || "—")}</span><span class="badge ${inL ? "in" : "out"}">${inL ? "In locker" : "Taken out"}</span></div>
+        <div class="item-meta"><span>${esc(it.locker || "—")}</span><span class="badge ${inL ? "in" : "out"}">${inL ? "In box" : "Taken out"}</span></div>
         ${dl ? `<div class="item-date">${esc(dl)}</div>` : ""}
       </div>`;
     grid.appendChild(card);
@@ -466,7 +466,7 @@ function openItemDialog(id, defaultLocker) {
   $("f-locker").value = it ? it.locker : (defaultLocker || currentLocker || "");
   $("f-notes").value = it ? (it.notes || "") : "";
   $("f-photo-link").value = it ? (it.photo || "") : "";
-  const status = it ? it.status : "In locker";
+  const status = it ? it.status : "In box";
   [...document.getElementsByName("status")].forEach((r) => (r.checked = r.value === status));
   $("delete-item-btn").hidden = !it;
   fillDatalist();
@@ -484,7 +484,7 @@ async function saveItem(e) {
   const name = $("f-name").value.trim(), locker = $("f-locker").value.trim();
   if (!name || !locker) return;
   if (!lockerBySheet(locker) || !lockerBySheet(locker).sheetId) {
-    return toast(`Create the locker "${locker}" first (Configure ▸ Lockers) so it has a Google Sheet.`);
+    return toast(`Create the Safe Deposit Box "${locker}" first (Configure ▸ Safe Deposit Boxes) so it has a Google Sheet.`);
   }
   const status = [...document.getElementsByName("status")].find((r) => r.checked).value;
   const photo = $("f-photo-link").value.trim();
@@ -499,7 +499,7 @@ async function saveItem(e) {
       touched.add(locker); if (oldLocker !== locker) touched.add(oldLocker);
     } else {
       items.push({ id: "it_" + Math.random().toString(36).slice(2, 10), name, locker, status, notes, photo,
-        insideDate: status === "In locker" ? today() : "", outsideDate: status === "Taken out" ? today() : "" });
+        insideDate: status === "In box" ? today() : "", outsideDate: status === "Taken out" ? today() : "" });
       touched.add(locker);
     }
     for (const lkName of touched) await writeLockerSheet(lkName);
@@ -547,8 +547,9 @@ async function deleteUser() {
 function openLockerDialog(name) {
   editingLockerName = name || null;
   const lk = name ? state.lockers.find((l) => l.name === name) : null;
-  $("locker-dialog-title").textContent = name ? "Edit locker" : "Add locker";
+  $("locker-dialog-title").textContent = name ? "Edit Safe Deposit Box" : "Add Safe Deposit Box";
   $("l-name").value = name || "";
+  $("l-address").value = lk ? (lk.address || "") : "";
   // add-mode source options
   $("l-create-opts").hidden = !!lk;
   [...document.getElementsByName("l-source")].forEach((r) => (r.checked = r.value === "new"));
@@ -600,20 +601,24 @@ async function shareLocker() {
 async function saveLocker(e) {
   e.preventDefault();
   const newName = $("l-name").value.trim(); if (!newName) return;
+  const address = $("l-address").value.trim();
   const btn = $("locker-form").querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = "Saving…";
   try {
     if (editingLockerName) {
-      // rename
+      // rename / update address
       const lk = state.lockers.find((l) => l.name === editingLockerName);
-      if (lk && newName !== editingLockerName) {
-        if (state.lockers.some((l) => l.name === newName)) { toast("A locker with that name already exists."); return; }
-        items.forEach((it) => { if (it.locker === editingLockerName) it.locker = newName; });
-        lk.name = newName;
-        if (lk.sheetId) { try { await apiFetch(`${API}/files/${lk.sheetId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newName }) }); } catch (_) {} }
+      if (lk && newName !== editingLockerName && state.lockers.some((l) => l.name === newName)) { toast("A Safe Deposit Box with that name already exists."); return; }
+      if (lk) {
+        if (newName !== editingLockerName) {
+          items.forEach((it) => { if (it.locker === editingLockerName) it.locker = newName; });
+          lk.name = newName;
+          if (lk.sheetId) { try { await apiFetch(`${API}/files/${lk.sheetId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: newName }) }); } catch (_) {} }
+        }
+        lk.address = address;
         await saveData();
       }
     } else {
-      if (state.lockers.some((l) => l.name === newName)) { toast("A locker with that name already exists."); return; }
+      if (state.lockers.some((l) => l.name === newName)) { toast("A Safe Deposit Box with that name already exists."); return; }
       const source = [...document.getElementsByName("l-source")].find((r) => r.checked).value;
       let sheetId = "", sheetUrl = "";
       setSync("Setting up the Google Sheet…");
@@ -631,7 +636,7 @@ async function saveLocker(e) {
         sheetUrl = sheetEditUrl(sheetId);
         await sheetWrite(sheetId, [HEADER]);
       }
-      state.lockers.push({ name: newName, sheetId, sheetUrl });
+      state.lockers.push({ name: newName, sheetId, sheetUrl, address });
       await saveData();
       // load any rows from a linked sheet
       const lk = state.lockers.find((l) => l.name === newName);
@@ -641,17 +646,17 @@ async function saveLocker(e) {
     $("locker-dialog").close(); refresh(); toast("Saved");
   } catch (err) {
     console.error(err); setSync("");
-    toast(err.message === "no access" ? "Can't open that sheet — make sure it's shared with this Google account." : "Couldn't save the locker.");
+    toast(err.message === "no access" ? "Can't open that sheet — make sure it's shared with this Google account." : "Couldn't save the Safe Deposit Box.");
   } finally { btn.disabled = false; btn.textContent = "Save"; }
 }
 async function deleteLocker() {
   if (!editingLockerName) return;
   const count = items.filter((i) => i.locker === editingLockerName).length;
-  const msg = `Remove locker "${editingLockerName}" from the app?\n\nIts Google Sheet (with ${count} item${count !== 1 ? "s" : ""}) stays in your Drive — this only removes it from the app. Delete the Sheet in Google Drive if you want it gone for good.`;
+  const msg = `Remove Safe Deposit Box "${editingLockerName}" from the app?\n\nIts Google Sheet (with ${count} item${count !== 1 ? "s" : ""}) stays in your Drive — this only removes it from the app. Delete the Sheet in Google Drive if you want it gone for good.`;
   if (!confirm(msg)) return;
   items = items.filter((i) => i.locker !== editingLockerName);
   state.lockers = state.lockers.filter((l) => l.name !== editingLockerName);
-  await saveData(); $("locker-dialog").close(); refresh(); toast("Locker removed from app");
+  await saveData(); $("locker-dialog").close(); refresh(); toast("Safe Deposit Box removed from app");
 }
 
 // ============================================================
@@ -663,7 +668,7 @@ function renderReport() {
   const names = (scope === "__all__" ? state.lockers.map((l) => l.name) : [scope]);
   const out = $("report-output");
   const now = new Date();
-  let html = `<h2>Locker Inventory Report</h2><div class="report-meta">Generated ${now.toLocaleDateString()} ${now.toLocaleTimeString()} · ${scope === "__all__" ? "All lockers" : esc(scope)} · ${sf === "__all__" ? "All items" : esc(sf)}</div>`;
+  let html = `<h2>Safe Deposit Box Inventory Report</h2><div class="report-meta">Generated ${now.toLocaleDateString()} ${now.toLocaleTimeString()} · ${scope === "__all__" ? "All boxes" : esc(scope)} · ${sf === "__all__" ? "All items" : esc(sf)}</div>`;
   let grand = 0;
   for (const n of names) {
     let list = items.filter((i) => i.locker === n);
@@ -674,8 +679,8 @@ function renderReport() {
     html += `<div class="report-locker">${esc(n)} — ${list.length} item${list.length !== 1 ? "s" : ""}</div>`;
     html += `<table class="report-table"><thead><tr><th>#</th><th>Item</th><th>Status</th><th>Placed</th><th>Taken out</th><th>Notes</th></tr></thead><tbody>`;
     list.forEach((it, i) => {
-      const inL = it.status === "In locker";
-      html += `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="${inL ? "r-in" : "r-out"}">${inL ? "In locker" : "Taken out"}</td><td>${esc(it.insideDate || "")}</td><td>${esc(it.outsideDate || "")}</td><td>${esc(it.notes || "")}</td></tr>`;
+      const inL = it.status === "In box";
+      html += `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="${inL ? "r-in" : "r-out"}">${inL ? "In box" : "Taken out"}</td><td>${esc(it.insideDate || "")}</td><td>${esc(it.outsideDate || "")}</td><td>${esc(it.notes || "")}</td></tr>`;
     });
     html += `</tbody></table>`;
   }
@@ -693,10 +698,10 @@ async function importFromFile(e) {
   const incoming = Array.isArray(parsed) ? parsed : (parsed.items || []);
   if (!incoming.length) return toast("No items found in that file.");
   let target = ($("cfg-locker-filter").value !== "__all__" ? $("cfg-locker-filter").value : "") || (incoming[0].locker || "");
-  target = (prompt("Import into which locker? (must already exist in Configure ▸ Lockers)", target) || "").trim();
+  target = (prompt("Import into which Safe Deposit Box? (must already exist in Configure ▸ Safe Deposit Boxes)", target) || "").trim();
   if (!target) return;
   const lk = lockerBySheet(target);
-  if (!lk || !lk.sheetId) return toast(`Create the locker "${target}" first so it has a Google Sheet.`);
+  if (!lk || !lk.sheetId) return toast(`Create the Safe Deposit Box "${target}" first so it has a Google Sheet.`);
   if (!confirm(`Import ${incoming.length} item(s) into "${target}"? Duplicates (same name) are skipped.`)) return;
   const seen = new Set(items.filter((i) => i.locker === target).map((i) => i.name.toLowerCase()));
   let added = 0;
@@ -704,7 +709,7 @@ async function importFromFile(e) {
     const name = (raw.name || "").trim(); if (!name) continue;
     const key = name.toLowerCase(); if (seen.has(key)) continue; seen.add(key);
     items.push({ id: "it_" + Math.random().toString(36).slice(2, 10), name, locker: target,
-      status: raw.status === "Taken out" ? "Taken out" : "In locker", notes: (raw.notes || "").trim(),
+      status: raw.status === "Taken out" ? "Taken out" : "In box", notes: (raw.notes || "").trim(),
       insideDate: raw.insideDate || "", outsideDate: raw.outsideDate || "", photo: raw.photo || raw.detail || "" });
     added++;
   }
@@ -723,7 +728,7 @@ function filterItems(lf, sf) {
 }
 function fillLockerFilter(sel) {
   const prev = sel.value, names = state.lockers.map((l) => l.name);
-  sel.innerHTML = '<option value="__all__">All lockers</option>' + names.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
+  sel.innerHTML = '<option value="__all__">All boxes</option>' + names.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
   if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
 }
 function fillDatalist() { $("locker-options").innerHTML = state.lockers.map((l) => `<option value="${esc(l.name)}">`).join(""); }

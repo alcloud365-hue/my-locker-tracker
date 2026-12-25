@@ -67,6 +67,7 @@ body {
 .share-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .share-row input[type=email] { flex: 1 1 160px; }
 .item-photo { text-decoration: none; margin-left: 4px; }
+.lk-addr { color: var(--muted); font-size: .85rem; margin: 2px 0 4px; }
 .auth-card .logo { font-size: 3rem; }
 .auth-card .logo-img { width: 96px; height: auto; max-width: 40%; object-fit: contain; margin: 0 auto 6px; display: block; }
 .auth-card h1 { margin: 8px 0 4px; font-size: 1.6rem; }
