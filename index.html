@@ -184,7 +184,6 @@
             <button type="button" id="take-photo-btn" class="btn btn-ghost btn-sm">📷 Take a Photo</button>
           </div>
           <input type="file" id="f-photo-file" accept="image/*" hidden />
-          <input type="file" id="f-photo-camera" accept="image/*" capture="environment" hidden />
           <div id="photo-preview" class="photo-preview" hidden><img id="photo-preview-img" alt="Preview" /></div>
         </div>
       </div>
@@ -254,6 +253,18 @@
         <button type="submit" class="btn btn-primary">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- ===== Camera dialog ===== -->
+  <dialog id="camera-dialog" class="dialog">
+    <h2>Take a Photo</h2>
+    <video id="cam-video" autoplay playsinline muted style="width:100%;border-radius:10px;background:#000;max-height:60vh"></video>
+    <canvas id="cam-canvas" hidden></canvas>
+    <div class="dialog-actions">
+      <div class="spacer"></div>
+      <button type="button" id="cam-cancel" class="btn btn-ghost">Cancel</button>
+      <button type="button" id="cam-capture" class="btn btn-primary">📸 Capture</button>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" hidden></div>

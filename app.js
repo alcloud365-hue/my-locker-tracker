@@ -501,7 +501,7 @@ function openItemDialog(id, defaultLocker) {
   // action: existing taken-out -> "take"; existing in-box -> "place"; new item -> "new"
   $("f-status").value = it ? (it.status === "Taken out" ? "take" : "place") : "new";
   pendingPhotoFile = null;
-  $("f-photo-file").value = ""; $("f-photo-camera").value = "";
+  $("f-photo-file").value = "";
   showDialogPhotoPreview(it ? it.photo : "");
   togglePhotoSection();
   $("delete-item-btn").hidden = !it;
@@ -517,6 +517,44 @@ function showDialogPhotoPreview(photo) {
   const img = $("photo-preview-img"), box = $("photo-preview");
   if (url) { img.onerror = () => { box.hidden = true; }; img.src = url; box.hidden = false; }
   else { box.hidden = true; img.removeAttribute("src"); }
+}
+function setPendingPhoto(fileOrBlob, objectUrl) {
+  pendingPhotoFile = fileOrBlob;
+  const img = $("photo-preview-img");
+  img.onerror = null;
+  img.src = objectUrl || URL.createObjectURL(fileOrBlob);
+  $("photo-preview").hidden = false;
+}
+// ---- in-app camera (getUserMedia) ----
+let camStream = null;
+async function openCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return toast("This browser can't open the camera. Use Choose a file instead.");
+  }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (err) {
+    console.error(err);
+    return toast("Camera permission denied or no camera found. Use Choose a file instead.");
+  }
+  $("cam-video").srcObject = camStream;
+  $("camera-dialog").showModal();
+}
+function closeCamera() {
+  if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+  $("cam-video").srcObject = null;
+  if ($("camera-dialog").open) $("camera-dialog").close();
+}
+function capturePhoto() {
+  const v = $("cam-video"), c = $("cam-canvas");
+  c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  c.toBlob((blob) => {
+    if (!blob) return toast("Couldn't capture the photo.");
+    const file = new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" });
+    setPendingPhoto(file, URL.createObjectURL(blob));
+    closeCamera();
+  }, "image/jpeg", 0.9);
 }
 function updateDateHint() {
   const a = $("f-status").value;
@@ -847,16 +885,13 @@ function wireUi() {
   $("f-locker").onchange = () => { fillItemNameOptions($("f-locker").value); maybeWarnAlreadyOut(); };
   $("f-photo-link").oninput = () => { if (!pendingPhotoFile) showDialogPhotoPreview($("f-photo-link").value.trim()); };
   $("choose-file-btn").onclick = () => $("f-photo-file").click();
-  $("take-photo-btn").onclick = () => $("f-photo-camera").click();   // opens the camera; it asks permission at this moment
-  const onPhotoPicked = (e) => {
+  $("take-photo-btn").onclick = openCamera;   // asks camera permission at this moment
+  $("f-photo-file").onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
-    pendingPhotoFile = f;
-    $("photo-preview-img").onerror = null;
-    $("photo-preview-img").src = URL.createObjectURL(f);
-    $("photo-preview").hidden = false;
+    setPendingPhoto(f);
   };
-  $("f-photo-file").onchange = onPhotoPicked;
-  $("f-photo-camera").onchange = onPhotoPicked;
+  $("cam-capture").onclick = capturePhoto;
+  $("cam-cancel").onclick = closeCamera;
   // user dialog
   $("user-form").onsubmit = saveUser;
   $("user-cancel-btn").onclick = () => $("user-dialog").close();
