@@ -190,6 +190,15 @@ fieldset .field { margin: 14px 0; }
 
 /* ---------- Report ---------- */
 .report-controls { margin-bottom: 20px; }
+.report-kind { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 460px; margin-bottom: 14px; }
+.report-kind .btn { min-height: 50px; padding: 0 4px; font-size: 14px; }
+.report-kind .btn[aria-pressed=true] { background: var(--green); color: var(--paper); }
+.year-pick { display: flex; border: 1px solid var(--green); border-radius: 4px; overflow: hidden; color: var(--green); }
+.year-pick button { flex: 1; padding: 0 10px; border: 0; background: none; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.year-pick select { appearance: none; flex: none; width: 82px; padding: 0 28px 0 10px; border: 0; border-left: 1px solid currentColor; border-radius: 0; font: 600 16px var(--sans); color: inherit; cursor: pointer; background: linear-gradient(45deg, transparent 50%, var(--brass) 50%) right 16px center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, var(--brass) 50%) right 10px center / 6px 6px no-repeat; }
+.year-pick.on { background-color: var(--green); color: var(--paper); }
+.year-pick option { background: #fff; color: var(--ink); }
+.year-pick :focus-visible { outline-offset: -4px; }
 .paper { padding: clamp(16px, 4vw, 36px); border: 1px solid var(--line); background: #fff; }
 .paper h2 { margin: 0 0 6px; font-size: 26px; }
 .paper h3 { margin: 26px 0 0; font: 400 19px var(--serif); color: var(--green); }

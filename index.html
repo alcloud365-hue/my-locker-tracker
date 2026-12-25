@@ -127,6 +127,10 @@
 
     <main id="view-report" class="view" hidden>
       <div class="no-print report-controls">
+        <div class="report-kind">
+          <button type="button" id="report-current" class="btn quiet">Current Status</button>
+          <div id="report-year-pick" class="year-pick"><button type="button" id="report-by-year">Report for Year</button><select id="report-year" aria-label="Year"></select></div>
+        </div>
         <div id="report-box" class="chips" aria-label="Safe deposit box"></div>
         <div id="report-status" class="chips" aria-label="Status"></div>
         <button id="print-btn" type="button" class="btn">Print or save as PDF</button>

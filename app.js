@@ -291,7 +291,7 @@ function showGate(id) {
 
 let pinMode = "enter", pin = "", firstPin = "", pinBusy = false;
 const PIN_TEXT = {
-  enter: ["Local Phone Validation PIN", "Enter your 6 digits to open the app."],
+  enter: ["Enter Your Vault PIN", "6 digits to unlock your valuables."],
   reset: ["Enter your current PIN", "Then you can choose a new one."],
   create: ["Choose a PIN", "6 digits that lock the app on this phone."],
   confirm: ["Enter it once more", "Type the same 6 digits."],
@@ -338,7 +338,7 @@ function enterApp() { showGate("app-screen"); showView("home", "", "replace"); }
 //  Moving between screens (the phone's Back button works too)
 // ============================================================
 let view = "home", currentBox = "", configTab = "boxes", lastSync = Date.now();
-const filters = { cfgBox: ALL, cfgStatus: ALL, boxStatus: ALL, reportBox: ALL, reportStatus: ALL };
+const filters = { cfgBox: ALL, cfgStatus: ALL, boxStatus: ALL, reportBox: ALL, reportStatus: ALL, reportYear: ALL };
 function showView(name, box = "", how = "push") {
   view = name; currentBox = box;
   if (how === "push") history.pushState({ view, box, depth: (history.state?.depth || 0) + 1 }, "");
@@ -477,23 +477,48 @@ async function quickMove(it) {
   catch (e) { toast(explain(e, "That couldn't be saved. Please try again.")); }
   render();
 }
+// Dates are normally 2026-12-24, but people also type 12/24/2026 or 12/24/26 in Google Sheets.
+function yearOf(date) {
+  const s = String(date || "").trim();
+  return (s.match(/\b(19|20)\d\d\b/) || [])[0] || (/\D\d\d$/.test(s) ? "20" + s.slice(-2) : "");
+}
+let lastYear = "";                 // the year last chosen in the list
+const reportName = () => (filters.reportYear ? `Safe Deposit Box Report ${filters.reportYear}` : "Safe Deposit Box Current Status");
 function renderReport() {
+  const year = filters.reportYear, thisYear = today().slice(0, 4);
+  const years = [...new Set([thisYear, ...items.flatMap((i) => [yearOf(i.insideDate), yearOf(i.outsideDate)])])].filter(Boolean).sort().reverse();
+  $("report-year").replaceChildren(...years.map((y) => new Option(y, y)));
+  $("report-year").value = year || (years.includes(lastYear) ? lastYear : thisYear);
+  $("report-current").setAttribute("aria-pressed", !year);
+  $("report-by-year").setAttribute("aria-pressed", Boolean(year));
+  $("report-year-pick").classList.toggle("on", Boolean(year));
   filterChips("report-box", "reportBox", state.lockers.length > 1 ? boxOptions() : []);
-  filterChips("report-status", "reportStatus", statusOptions);
+  filterChips("report-status", "reportStatus", year ? [] : statusOptions);
+
+  const inYear = (d) => yearOf(d) === year;
   let total = 0;
   const parts = state.lockers.filter((b) => !filters.reportBox || b.name === filters.reportBox).map((b) => {
-    const list = pickItems({ box: b.name, status: filters.reportStatus }).sort(byName);
+    const list = pickItems({ box: b.name, status: year ? ALL : filters.reportStatus }).filter((i) => !year || inYear(i.insideDate) || inYear(i.outsideDate)).sort(byName);
     total += list.length;
     if (!list.length) return "";
+    const date = (d) => (!year || inYear(d) ? esc(nice(d)) : "");
     return `<h3>${esc(b.name)}</h3><p class="fine">${[b.address, boxNumber(b)].filter(Boolean).map((l) => esc(l) + ". ").join("")}${count(list.length, "valuable")}.</p>
-      <table><thead><tr><th>Valuable</th><th>Status</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
-      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}">${i.status}</td><td class="nowrap" data-l="Date in">${esc(nice(i.insideDate))}</td><td class="nowrap" data-l="Date out">${esc(nice(i.outsideDate))}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
+      <table><thead><tr><th>Valuable</th><th>${year ? "Status now" : "Status"}</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
+      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}"${year ? ` data-l="Status now"` : ""}>${i.status}</td><td class="nowrap" data-l="Date in">${date(i.insideDate)}</td><td class="nowrap" data-l="Date out">${date(i.outsideDate)}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
   });
-  $("report-output").innerHTML = `<h2>Safe Deposit Box Inventory</h2><p class="fine">${esc(nice(today()))}. ${count(total, "valuable")}${filters.reportStatus ? ", " + filters.reportStatus.toLowerCase() : ""}.</p>${parts.join("") || `<p class="empty">No items match.</p>`}`;
+  const intro = year
+    ? `${count(total, "valuable")} checked in or out during ${year}. Shows the latest check-in and check-out of each. Prepared ${nice(today())}.`
+    : `As of ${nice(today())}. ${count(total, "valuable")}${filters.reportStatus ? ", " + filters.reportStatus.toLowerCase() : ""}.`;
+  $("report-output").innerHTML = `<h2>${reportName()}</h2><p class="fine">${esc(intro)}</p>${parts.join("") || `<p class="empty">${year ? `Nothing was checked in or out in ${year}.` : "No valuables match."}</p>`}`;
+}
+function chooseReport(year) {
+  filters.reportYear = year;
+  if (year) lastYear = year;
+  render();
 }
 function printReport() {
   const title = document.title;
-  document.title = `Safe Deposit Box Inventory ${today()}`;   // becomes the PDF's file name
+  document.title = filters.reportYear ? reportName() : `${reportName()} ${today()}`;   // becomes the PDF's file name
   window.print();
   document.title = title;
 }
@@ -925,6 +950,9 @@ function wire() {
   $("check-out-btn").onclick = () => openItem(null, currentBox, "take");
   $("import-btn").onclick = () => $("import-file").click();
   $("import-file").onchange = importFile;
+  $("report-current").onclick = () => chooseReport(ALL);
+  $("report-by-year").onclick = () => chooseReport($("report-year").value);
+  $("report-year").onchange = (e) => chooseReport(e.target.value);
   $("print-btn").onclick = printReport;
 
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
