@@ -1,14 +1,15 @@
 {
   "name": "My Locker Tracker",
   "short_name": "My Lockers",
-  "description": "Private safe-deposit locker inventory. Your data stays only in your own Google Drive.",
+  "description": "A list of what is in your safe deposit boxes, kept in your own Google Drive.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#f5ecd6",
-  "theme_color": "#1f6feb",
+  "background_color": "#fefbee",
+  "theme_color": "#fefbee",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

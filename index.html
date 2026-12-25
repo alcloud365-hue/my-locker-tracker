@@ -3,273 +3,231 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#1f6feb" />
+  <meta name="theme-color" content="#fefbee" />
   <title>My Locker Tracker</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" href="icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Young+Serif&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
-  <!-- ============ 1) SIGN-IN ============ -->
-  <section id="auth-screen" class="screen auth-screen">
-    <div class="auth-card">
-      <img class="logo-img" src="logo.webp" alt="My Locker Tracker logo" />
-      <p class="tagline">Keep track of what's in your safe deposit boxes.</p>
-      <div class="privacy-badge">
-        <span class="lock">🛡️</span>
-        <span>Your data is stored <strong>only in your own Google Drive</strong>. No other server ever sees it.</span>
-      </div>
-      <button id="signin-btn" class="btn btn-primary btn-lg"><span class="g-icon">G</span> Sign in with Google</button>
-      <p class="fineprint" id="config-warning" hidden>⚠️ This app needs a Google Client ID. Open <code>config.js</code> and follow <code>SETUP.md</code>.</p>
+  <!-- Icons, drawn once and reused -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="1.5" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4H6v16h8M10.5 12H20M16.5 8.5L20 12l-3.5 3.5" /></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5" /><circle cx="8.5" cy="10" r="1.5" /><path d="M4 17l5-4 3.5 2.5L16 12l4.5 4" /></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.500 8H20v11H4z" /><circle cx="12" cy="13" r="3.4" /></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14l4-4M8.500 11.500L6 14a2.800 2.800 0 0 0 4 4l2.500-2.500M15.500 12.500L18 10a2.800 2.800 0 0 0-4-4l-2.500 2.500" /></symbol>
+    <symbol id="i-gem" viewBox="0 0 24 24"><path d="M7.500 5h9L20.500 10 12 19.500 3.500 10zM3.500 10h17M9.500 10L12 19.500 14.500 10 12 5z" /></symbol>
+    <symbol id="i-keyhole" viewBox="0 0 24 24"><circle cx="12" cy="9.500" r="3.600" /><path d="M10.700 12h2.600l1 7h-4.600z" /></symbol>
+  </svg>
+
+  <!-- ============ Sign in ============ -->
+  <section id="auth-screen" class="gate">
+    <div class="gate-inner">
+      <img class="logo-full" src="logo-full.webp" width="630" height="830" alt="My Locker Tracker" />
+      <p class="lead">Know what is in every safe deposit box, and what you have taken out.</p>
+      <button id="signin-btn" class="google-btn" type="button">
+        <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24c0 3.880.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>
+        <span id="signin-label">Sign in with Google</span>
+      </button>
+      <p id="signin-error" class="form-error" role="alert" hidden></p>
+      <p class="promise"><b>Your valuables, your eyes only.</b> Everything stays in your own private Google Drive. We never see it, store it or share it.</p>
     </div>
   </section>
 
-  <!-- ============ 2) PIN LOCK ============ -->
-  <section id="pin-screen" class="screen pin-screen" hidden>
-    <div class="auth-card">
-      <div class="logo" aria-hidden="true">🔢</div>
-      <h1 id="pin-title">Enter your PIN</h1>
-      <p class="tagline" id="pin-sub">6-digit code to open the app.</p>
-      <div class="pin-dots" id="pin-dots">
-        <span></span><span></span><span></span><span></span><span></span><span></span>
+  <!-- ============ PIN ============ -->
+  <section id="pin-screen" class="gate" hidden>
+    <div class="gate-inner">
+      <img class="shield" src="shield.webp" width="150" height="176" alt="" />
+      <h1 id="pin-title"></h1>
+      <p id="pin-sub" class="lead"></p>
+      <div id="pin-dots" class="pin-dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <p id="pin-error" class="form-error" role="alert"></p>
+      <div id="keypad" class="keypad">
+        <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+        <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+        <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+        <button type="button" data-k="clear" class="word">Clear</button><button type="button" data-k="0">0</button><button type="button" data-k="back" class="word">Delete</button>
       </div>
-      <p class="pin-error" id="pin-error" hidden>Incorrect PIN. Try again.</p>
-      <div class="keypad" id="keypad">
-        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
-        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
-        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
-        <button data-k="reset" class="key-util">Clear</button>
-        <button data-k="0">0</button>
-        <button data-k="back" class="key-util">⌫</button>
-      </div>
-      <button id="pin-forgot" class="btn btn-ghost btn-sm" hidden>Reset PIN</button>
+      <button id="pin-reset" type="button" class="text-btn">Reset PIN</button>
     </div>
   </section>
 
-  <!-- ============ APP SHELL ============ -->
-  <section id="app-screen" class="screen" hidden>
-    <header class="app-header">
-      <button id="back-btn" class="icon-btn" hidden aria-label="Back">←</button>
-      <div class="brand"><span id="view-title">My Locker Tracker</span></div>
-      <div class="header-right">
-        <button id="lock-btn" class="icon-btn" title="Lock app" aria-label="Lock">🔒</button>
-        <button id="signout-btn" class="btn btn-ghost btn-sm">Sign out</button>
-      </div>
+  <!-- ============ App ============ -->
+  <section id="app-screen" hidden>
+    <header class="bar">
+      <button id="back-btn" type="button" class="icon-btn" aria-label="Back"><svg class="ico"><use href="#i-back" /></svg></button>
+      <img id="bar-shield" src="shield.webp" width="30" height="35" alt="" />
+      <h1 id="view-title"></h1>
+      <button id="lock-btn" type="button" class="icon-btn" aria-label="Lock the app" title="Lock"><svg class="ico"><use href="#i-lock" /></svg></button>
+      <button id="signout-btn" type="button" class="icon-btn" aria-label="Sign out" title="Sign out"><svg class="ico"><use href="#i-exit" /></svg></button>
     </header>
 
-    <!-- ---- HOME: 3 sections ---- -->
     <main id="view-home" class="view">
-      <div class="home-grid">
-        <button class="home-tile" data-go="configure">
-          <span class="tile-emoji">⚙️</span>
-          <span class="tile-title">Configure</span>
-          <span class="tile-sub">Users · Safe Deposit Boxes · Items</span>
-        </button>
-        <button class="home-tile" data-go="access">
-          <span class="tile-emoji">🗄️</span>
-          <span class="tile-title">Access Box</span>
-          <span class="tile-sub">Open a box · add / remove items</span>
-        </button>
-        <button class="home-tile" data-go="report">
-          <span class="tile-emoji">📄</span>
-          <span class="tile-title">PDF Report</span>
-          <span class="tile-sub">Print or save your inventory</span>
-        </button>
+      <p id="home-summary" class="summary"></p>
+      <div class="doors">
+        <button type="button" class="door" data-go="access"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>Access Box</b><span>Open a box, put items in or take them out</span></span></button>
+        <button type="button" class="door" data-go="configure"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>Configure</b><span>Users, safe deposit boxes and items</span></span></button>
+        <button type="button" class="door" data-go="report"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>PDF Report</b><span>Print or save your inventory</span></span></button>
       </div>
-      <p id="home-summary" class="home-summary"></p>
+      <section id="home-out" hidden>
+        <h2>Out of the box right now</h2>
+        <div id="home-out-list" class="list"></div>
+        <button id="home-out-more" type="button" class="text-btn" hidden></button>
+      </section>
     </main>
 
-    <!-- ---- CONFIGURE ---- -->
     <main id="view-configure" class="view" hidden>
-      <div class="tabs">
-        <button class="tab active" data-tab="users">Users</button>
-        <button class="tab" data-tab="lockers">Safe Deposit Boxes</button>
-        <button class="tab" data-tab="items">Items</button>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" class="tab" data-tab="users">Users</button>
+        <button type="button" role="tab" class="tab" data-tab="boxes">Safe Deposit Boxes</button>
+        <button type="button" role="tab" class="tab" data-tab="items">Items</button>
       </div>
 
-      <div id="tab-users" class="tabpane">
-        <div class="pane-head"><span id="users-count" class="muted"></span><button id="add-user-btn" class="btn btn-primary btn-sm">+ Add user</button></div>
-        <div id="users-list" class="rows"></div>
-        <p class="muted small">This list documents who in your family should have access. Actual sign-in access is granted to these Gmail accounts in Google Cloud (see SETUP.md).</p>
+      <div id="tab-users">
+        <div class="head"><p id="users-count"></p><button id="add-user-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add User</button></div>
+        <div id="users-list" class="list"></div>
       </div>
 
-      <div id="tab-lockers" class="tabpane" hidden>
-        <div class="pane-head"><span id="lockers-count" class="muted"></span><button id="add-locker-btn" class="btn btn-primary btn-sm">+ Add box</button></div>
-        <div id="lockers-list" class="rows"></div>
+      <div id="tab-boxes" hidden>
+        <div class="head"><p id="boxes-count"></p><button id="add-box-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add Box</button></div>
+        <div id="boxes-list" class="list"></div>
       </div>
 
-      <div id="tab-items" class="tabpane" hidden>
-        <div class="pane-head">
-          <div class="filters">
-            <select id="cfg-locker-filter" class="select"></select>
-            <select id="cfg-status-filter" class="select">
-              <option value="__all__">All</option><option>In box</option><option>Taken out</option>
-            </select>
-          </div>
-          <div class="pane-actions">
-            <button id="import-btn" class="btn btn-ghost btn-sm" title="Import from JSON">⤓ Import</button>
-            <button id="add-item-cfg-btn" class="btn btn-primary btn-sm">+ Add item</button>
-          </div>
-        </div>
-        <div id="cfg-items-grid" class="items-grid"></div>
-        <input type="file" id="import-file" accept="application/json,.json" hidden />
+      <div id="tab-items" hidden>
+        <div class="head"><p id="items-count"></p><span class="head-actions"><button id="import-btn" type="button" class="btn quiet">Import</button><button id="add-item-cfg-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add Item</button></span></div>
+        <input id="cfg-search" type="search" class="search" placeholder="Search items" aria-label="Search items" />
+        <div id="cfg-box-filter" class="chips" aria-label="Safe deposit box"></div>
+        <div id="cfg-status-filter" class="chips" aria-label="Status"></div>
+        <div id="cfg-items" class="list"></div>
+        <input id="import-file" type="file" accept="application/json,.json" hidden />
       </div>
     </main>
 
-    <!-- ---- ACCESS LOCKER ---- -->
     <main id="view-access" class="view" hidden>
-      <div id="access-lockers" class="locker-pick"></div>
+      <div id="access-boxes" class="doors"></div>
     </main>
 
-    <!-- ---- ACCESS: inside a locker ---- -->
-    <main id="view-locker" class="view" hidden>
-      <div class="pane-head">
-        <select id="locker-status-filter" class="select">
-          <option value="__all__">All items</option><option>In box</option><option>Taken out</option>
-        </select>
-        <a id="open-sheet-btn" class="btn btn-ghost btn-sm" target="_blank" rel="noopener" hidden>📄 Open Sheet</a>
-        <button id="add-item-access-btn" class="btn btn-primary btn-sm">+ Add item</button>
-      </div>
-      <div id="locker-items-grid" class="items-grid"></div>
-      <div id="locker-empty" class="empty-state" hidden><div class="empty-emoji">📭</div><p>No items in this box yet.</p></div>
+    <main id="view-box" class="view" hidden>
+      <p id="box-address" class="summary"></p>
+      <div class="head"><a id="open-sheet" class="text-btn" target="_blank" rel="noopener">Open the Google Sheet</a><button id="add-item-box-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add Item</button></div>
+      <input id="box-search" type="search" class="search" placeholder="Search this box" aria-label="Search this box" />
+      <div id="box-status-filter" class="chips" aria-label="Status"></div>
+      <div id="box-items" class="list"></div>
     </main>
 
-    <!-- ---- PDF REPORT ---- -->
     <main id="view-report" class="view" hidden>
-      <div class="report-controls no-print">
-        <label class="field inline">
-          <span>Scope</span>
-          <select id="report-scope" class="select"><option value="__all__">All boxes</option></select>
-        </label>
-        <label class="field inline">
-          <span>Show</span>
-          <select id="report-status" class="select">
-            <option value="__all__">All items</option><option>In box</option><option>Taken out</option>
-          </select>
-        </label>
-        <button id="print-btn" class="btn btn-primary">🖨️ Print / Save as PDF</button>
+      <div class="no-print report-controls">
+        <div id="report-box" class="chips" aria-label="Safe deposit box"></div>
+        <div id="report-status" class="chips" aria-label="Status"></div>
+        <button id="print-btn" type="button" class="btn">Print or save as PDF</button>
       </div>
-      <div id="report-output" class="report-output"></div>
+      <div id="report-output" class="paper"></div>
     </main>
-
-    <div id="sync-status" class="sync-status no-print" aria-live="polite"></div>
   </section>
 
-  <!-- ===== Item dialog ===== -->
-  <dialog id="item-dialog" class="dialog">
-    <form id="item-form" method="dialog">
-      <h2 id="dialog-title">Add item</h2>
-      <label class="field"><span>Action</span>
-        <select id="f-status" class="select">
-          <option value="place">Placing it in</option>
-          <option value="take">Taking it out</option>
-          <option value="new">New Item to list</option>
-        </select>
-      </label>
-      <label class="field"><span>Safe Deposit Box</span>
-        <select id="f-locker" class="select" required></select>
-      </label>
-      <label class="field"><span>Item name</span>
-        <input type="text" id="f-name" list="item-name-options" required placeholder="e.g. Gold earring set" />
-        <datalist id="item-name-options"></datalist>
-      </label>
-      <small class="hint" id="date-hint"></small>
-      <div id="photo-section">
-        <div class="field"><span>Photo</span>
-          <div class="photo-btns">
-            <button type="button" id="choose-file-btn" class="btn btn-ghost btn-sm">📁 Local Image</button>
-            <button type="button" id="take-photo-btn" class="btn btn-ghost btn-sm">📷 Take a Photo</button>
-            <button type="button" id="add-link-btn" class="btn btn-ghost btn-sm">🔗 Add by link</button>
-          </div>
-          <input type="file" id="f-photo-file" accept="image/*" hidden />
-          <input type="hidden" id="f-photo-link" />
-          <small class="hint">On your phone, "Local Image" includes your Google Photos library.</small>
-          <div id="photo-preview" class="photo-preview" hidden><img id="photo-preview-img" alt="Preview" /></div>
+  <!-- ============ Add / edit item ============ -->
+  <dialog id="item-dialog" class="sheet" aria-labelledby="item-title">
+    <form id="item-form" novalidate>
+      <header><h2 id="item-title"></h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="ico"><use href="#i-close" /></svg></button></header>
+      <div class="sheet-body">
+        <fieldset><legend id="i-action-label">What are you doing?</legend><div id="i-action" class="segment"></div></fieldset>
+        <fieldset><legend>Safe Deposit Box</legend><div id="i-box" class="chips"></div></fieldset>
+
+        <fieldset id="i-pick"><legend>Which item?</legend>
+          <input id="i-search" type="search" class="search" placeholder="Search items in this box" aria-label="Search items in this box" />
+          <div id="i-list" class="picker"></div>
+        </fieldset>
+
+        <div id="i-details">
+          <label class="field"><span>Item name</span><input id="i-name" type="text" autocomplete="off" placeholder="Gold earring set" /></label>
+          <fieldset><legend>Photo</legend>
+            <div id="i-preview" class="preview" hidden><img id="i-preview-img" alt="Photo of the item" /></div>
+            <div class="photo-row">
+              <button type="button" id="photo-local"><svg class="ico"><use href="#i-image" /></svg>Local Image</button>
+              <button type="button" id="photo-camera"><svg class="ico"><use href="#i-camera" /></svg>Take a Photo</button>
+              <button type="button" id="photo-link"><svg class="ico"><use href="#i-link" /></svg>Add by link</button>
+            </div>
+            <input id="i-file" type="file" accept="image/*" hidden />
+            <label id="i-link-field" class="field" hidden><span>Photo link</span><input id="i-photo-url" type="url" inputmode="url" placeholder="Google Drive or image link" /></label>
+            <p id="i-photo-note" class="fine" hidden></p>
+          </fieldset>
+          <label class="field"><span>Notes <i>optional</i></span><textarea id="i-notes" rows="2" placeholder="Karat, weight, appraisal"></textarea></label>
         </div>
+        <p id="i-date" class="fine"></p>
+        <button type="button" id="i-delete" class="text-btn danger">Delete this item</button>
       </div>
-      <label class="field"><span>Notes (optional)</span><textarea id="f-notes" rows="2" placeholder="Karat, weight, appraisal, etc."></textarea></label>
-      <div class="dialog-actions">
-        <button type="button" id="delete-item-btn" class="btn btn-danger" hidden>Delete</button>
-        <div class="spacer"></div>
-        <button type="button" id="cancel-btn" class="btn btn-ghost">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
-      </div>
+      <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
     </form>
   </dialog>
 
-  <!-- ===== User dialog ===== -->
-  <dialog id="user-dialog" class="dialog">
-    <form id="user-form" method="dialog">
-      <h2 id="user-dialog-title">Add user</h2>
-      <label class="field"><span>Name</span><input type="text" id="u-name" required placeholder="e.g. Geetha" /></label>
-      <label class="field"><span>Google email</span><input type="text" id="u-email" required placeholder="name@gmail.com" /></label>
-      <label class="field"><span>Phone (optional)</span><input type="tel" id="u-phone" placeholder="+1 555 123 4567" /></label>
-      <label class="field"><span>Role</span>
-        <select id="u-role" class="select"><option>Owner</option><option>Editor</option><option>Viewer</option></select>
-      </label>
-      <div class="dialog-actions">
-        <button type="button" id="delete-user-btn" class="btn btn-danger" hidden>Remove</button>
-        <div class="spacer"></div>
-        <button type="button" id="user-cancel-btn" class="btn btn-ghost">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
+  <!-- ============ Add / edit user ============ -->
+  <dialog id="user-dialog" class="sheet" aria-labelledby="user-title">
+    <form id="user-form" novalidate>
+      <header><h2 id="user-title"></h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="ico"><use href="#i-close" /></svg></button></header>
+      <div class="sheet-body">
+        <label class="field"><span>Name</span><input id="u-name" type="text" autocomplete="off" placeholder="Full name" /></label>
+        <label class="field"><span>Gmail address</span><input id="u-email" type="email" autocomplete="off" placeholder="name@gmail.com" /></label>
+        <label class="field"><span>Phone <i>optional</i></span><input id="u-phone" type="tel" autocomplete="off" placeholder="555 123 4567" /></label>
+        <fieldset><legend>Role</legend><div id="u-role" class="segment"></div></fieldset>
+        <p class="fine">Adding someone here saves their details. To give them access, open a box and share it with them.</p>
+        <button type="button" id="u-delete" class="text-btn danger">Remove this user</button>
       </div>
+      <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
     </form>
   </dialog>
 
-  <!-- ===== Locker dialog ===== -->
-  <dialog id="locker-dialog" class="dialog">
-    <form id="locker-form" method="dialog">
-      <h2 id="locker-dialog-title">Add Safe Deposit Box</h2>
-      <label class="field"><span>Safe Deposit Box name</span><input type="text" id="l-name" required placeholder="e.g. Truist Bank" /></label>
-      <label class="field"><span>Bank / branch address</span><input type="text" id="l-address" required placeholder="e.g. Truist Bank, 123 Main St, Charlotte NC" /></label>
-
-      <div id="l-create-opts" class="field">
-        <span>Content</span>
-        <div class="status-toggle">
-          <label><input type="radio" name="l-source" value="new" checked /> <span class="pill in">Create New Content</span></label>
-          <label><input type="radio" name="l-source" value="link" /> <span class="pill out">Existing Content Folder Link</span></label>
+  <!-- ============ Add / edit box ============ -->
+  <dialog id="box-dialog" class="sheet" aria-labelledby="box-title">
+    <form id="box-form" novalidate>
+      <header><h2 id="box-title"></h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="ico"><use href="#i-close" /></svg></button></header>
+      <div class="sheet-body">
+        <label class="field"><span>Safe Deposit Box name</span><input id="b-name" type="text" autocomplete="off" placeholder="Truist Bank" /></label>
+        <label class="field"><span>Bank or branch address</span><input id="b-address" type="text" autocomplete="off" placeholder="123 Main St, Charlotte NC" /></label>
+        <fieldset id="b-source-field"><legend>Content</legend><div id="b-source" class="segment"></div>
+          <p id="b-source-note" class="fine"></p>
+          <label id="b-link-field" class="field" hidden><span>Link to the shared Sheet</span><input id="b-link" type="url" inputmode="url" placeholder="https://docs.google.com/spreadsheets/…" /></label>
+        </fieldset>
+        <div id="b-manage">
+          <fieldset><legend>Share this box</legend>
+            <p class="fine">Shares the whole folder: the Sheet and every photo in it.</p>
+            <div id="b-people" class="chips"></div>
+            <label class="field"><span>Gmail address</span><input id="b-email" type="email" autocomplete="off" placeholder="name@gmail.com" /></label>
+            <div class="share-line"><div id="b-role" class="segment"></div><button type="button" id="b-share" class="btn quiet">Share</button></div>
+            <div id="b-shared" class="shared"></div>
+          </fieldset>
+          <a id="b-open" class="text-btn" target="_blank" rel="noopener">Open the Google Sheet</a>
         </div>
-        <input type="url" id="l-url" placeholder="Paste the shared Sheet link" hidden />
-        <small class="hint">"Create New Content" makes a new folder + Sheet in your Drive. "Existing Content Folder Link" uses one shared with you — paste its Sheet link.</small>
+        <button type="button" id="b-delete" class="text-btn danger">Remove this box</button>
       </div>
-
-      <div id="l-manage" hidden>
-        <label class="field"><span>Google Sheet</span><a id="l-open" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">📄 Open the Sheet</a></label>
-        <div class="field"><span>Share this box with a Gmail</span>
-          <div class="share-row">
-            <input type="email" id="l-share-email" list="share-user-options" placeholder="name@gmail.com" />
-            <select id="l-share-role" class="select"><option value="writer">Can edit</option><option value="reader">View only</option></select>
-            <button type="button" id="l-share-btn" class="btn btn-primary btn-sm">Share</button>
-          </div>
-          <datalist id="share-user-options"></datalist>
-          <div id="l-share-list" class="rows"></div>
-        </div>
-      </div>
-
-      <div class="dialog-actions">
-        <button type="button" id="delete-locker-btn" class="btn btn-danger" hidden>Delete</button>
-        <div class="spacer"></div>
-        <button type="button" id="locker-cancel-btn" class="btn btn-ghost">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
-      </div>
+      <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
     </form>
   </dialog>
 
-  <!-- ===== Camera dialog ===== -->
-  <dialog id="camera-dialog" class="dialog">
-    <h2>Take a Photo</h2>
-    <video id="cam-video" autoplay playsinline muted style="width:100%;border-radius:10px;background:#000;max-height:60vh"></video>
-    <canvas id="cam-canvas" hidden></canvas>
-    <div class="dialog-actions">
-      <div class="spacer"></div>
-      <button type="button" id="cam-cancel" class="btn btn-ghost">Cancel</button>
-      <button type="button" id="cam-capture" class="btn btn-primary">📸 Capture</button>
-    </div>
+  <!-- ============ Camera ============ -->
+  <dialog id="camera-dialog" class="sheet camera" aria-labelledby="cam-title">
+    <header><h2 id="cam-title">Take a Photo</h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="ico"><use href="#i-close" /></svg></button></header>
+    <div class="sheet-body"><video id="cam-video" autoplay playsinline muted></video><p id="cam-note" class="fine">Allow the camera when your browser asks.</p></div>
+    <footer><button type="button" id="cam-capture" class="btn wide" disabled>Capture</button></footer>
   </dialog>
 
-  <div id="toast" class="toast" hidden></div>
+  <!-- ============ Question / notice ============ -->
+  <dialog id="ask-dialog" class="ask" aria-labelledby="ask-title">
+    <h2 id="ask-title"></h2>
+    <p id="ask-body"></p>
+    <div id="ask-choices" class="ask-choices"></div>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status"></div>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="config.js"></script>
