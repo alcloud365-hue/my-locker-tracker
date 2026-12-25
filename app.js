@@ -241,7 +241,15 @@ async function signIn() {
     setSync("");
     $("auth-screen").hidden = true;
     startPinFlow();
-  } catch (e) { console.error(e); setSync(""); toast("Sign-in failed. See SETUP.md for first-run setup."); }
+  } catch (e) {
+    console.error(e);
+    setSync("");
+    const detail = (e && (e.error || e.message)) ? String(e.error || e.message) : "unknown error";
+    const w = $("config-warning");
+    w.hidden = false;
+    w.textContent = "Sign-in failed: " + detail + " — see SETUP.md.";
+    toast("Sign-in failed: " + detail);
+  }
 }
 function signOut() {
   if (accessToken && window.google) { try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch (_) {} }
