@@ -493,7 +493,7 @@ function renderConfigure() {
   ["users", "boxes", "items"].forEach((t) => ($("tab-" + t).hidden = t !== configTab));
 
   $("users-count").textContent = count(state.users.length, "user");
-  fillRows($("users-list"), state.users.map((u) => ({ title: u.name, lines: [u.email, [ROLES[u.role], u.phone].filter(Boolean).join(", ")], open: () => openUser(u) })),
+  fillRows($("users-list"), state.users.map((u) => ({ title: u.name, lines: [u.email, u.phone], open: () => openUser(u) })),
     "Add the family members you share boxes with.");
 
   $("boxes-count").textContent = count(state.lockers.length, "box", "boxes");
@@ -891,20 +891,18 @@ function capture() {
 // ============================================================
 //  Add / edit user
 // ============================================================
-const ROLES = { Owner: "Owner", Editor: "Access user", Viewer: "View user" };
-let editUser = null, userRole = "Viewer";
+let editUser = null;
 function openUser(u) {
-  editUser = u; userRole = u?.role || "Viewer";
+  editUser = u;
   $("user-title").textContent = u ? "Edit User" : "Add User";
   $("u-name").value = u?.name || ""; $("u-email").value = u?.email || ""; $("u-phone").value = u?.phone || "";
-  choices("u-role", Object.entries(ROLES), userRole, (v) => (userRole = v));
   $("u-delete").hidden = !u;
   openSheet($("user-dialog"));
 }
 function saveUser(e) {
   e.preventDefault();
   submitForm($("user-form"), async () => {
-    const u = { id: editUser?.id || "u_" + Date.now(), name: $("u-name").value.trim(), email: $("u-email").value.trim(), phone: $("u-phone").value.trim(), role: userRole };
+    const u = { id: editUser?.id || "u_" + Date.now(), name: $("u-name").value.trim(), email: $("u-email").value.trim(), phone: $("u-phone").value.trim() };
     if (!u.name) throw friendly("Enter their name.");
     if (!validEmail(u.email)) throw friendly("Enter their full Gmail address.");
     if (state.users.some((x) => x.id !== u.id && sameName(x.email, u.email))) throw friendly("That Gmail address is already in your list.");
@@ -926,7 +924,7 @@ function openBox(b) {
   editBox = b; boxSource = "new";
   $("box-title").textContent = b ? "Edit Safe Deposit Box" : "Add Safe Deposit Box";
   $("b-name").value = b?.name || ""; $("b-address").value = b?.address || ""; $("b-number").value = b?.number || "";
-  $("b-link").value = ""; $("b-writer-email").value = ""; $("b-reader-email").value = "";
+  $("b-link").value = "";
   $("b-source-field").hidden = Boolean(b);
   $("b-delete").hidden = !b;
   choices("b-source", [["new", "Create New Content"], ["link", "Existing Content Folder Link"]], boxSource, (v) => { boxSource = v; drawSource(); });
@@ -950,7 +948,6 @@ function saveBox(e) {
     }
     if (state.lockers.some((l) => l.name !== editBox?.name && sameName(l.name, name))) throw friendly("You already have a box with that name.");
     const sharing = !$("b-share").hidden && !$("b-share-lists").hidden;
-    if (sharing) ["writer", "reader"].forEach(addPeople);       // an address typed without pressing Add still counts
 
     if (editBox) {
       const old = editBox.name;
@@ -1019,7 +1016,6 @@ const shareId = (b) => b.folderId || b.sheetId;      // the folder carries the S
 
 // The people on the form. Nothing changes in Drive until Save.
 let people = [], dropped = [];     // people: { email, role, id, was }; id and was are set once Drive knows them
-const ROLE_NAME = { writer: "an Access user", reader: "a View user" };
 async function startPeople(b) {
   people = []; dropped = [];
   const note = $("b-share-note"), lists = $("b-share-lists");
@@ -1039,22 +1035,25 @@ async function startPeople(b) {
   }
 }
 function drawPeople() {
+  const nameOf = (email) => state.users.find((u) => sameName(u.email, email))?.name;
+  // Everyone who can still be added: saved users, plus anyone just removed here.
+  const free = [...state.users, ...dropped.filter((p) => !nameOf(p.email))]
+    .filter((u) => !sameName(u.email, myEmail) && !people.some((p) => sameName(p.email, u.email)));
   for (const role of ["writer", "reader"]) {
-    const list = $(`b-${role}-list`);
-    list.replaceChildren(...people.filter((p) => p.role === role).map((p) => {
-      const row = document.createElement("div");
+    const chip = (label, onclick) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.onclick = onclick;
+      return b;
+    };
+    $(`b-${role}-known`).replaceChildren(
+      ...free.map((u) => chip("+ " + (u.name || u.email), () => { putPerson(u.email, role); drawPeople(); })),
+      chip("New user", () => openUser(null)));
+    $(`b-${role}-list`).replaceChildren(...people.filter((p) => p.role === role).map((p) => {
+      const row = document.createElement("div"), name = nameOf(p.email);
       row.className = "row";
-      row.innerHTML = `<span class="row-text"><b>${esc(p.email)}</b></span><button type="button" class="icon-btn" aria-label="Remove ${esc(p.email)}">${icon("close")}</button>`;
+      row.innerHTML = `<span class="row-text"><b>${esc(name || p.email)}</b>${name ? `<span>${esc(p.email)}</span>` : ""}</span><button type="button" class="icon-btn" aria-label="Remove ${esc(name || p.email)}">${icon("close")}</button>`;
       row.lastChild.onclick = () => { people = people.filter((x) => x !== p); if (p.id) dropped.push(p); drawPeople(); };
       return row;
-    }));
-    // People already saved under Users, one tap to add.
-    const known = state.users.filter((u) => !sameName(u.email, myEmail) && !people.some((p) => sameName(p.email, u.email)));
-    $(`b-${role}-known`).replaceChildren(...known.map((u) => {
-      const b = document.createElement("button");
-      b.type = "button"; b.textContent = "+ " + u.name;
-      b.onclick = () => { putPerson(u.email, role); drawPeople(); };
-      return b;
     }));
   }
 }
@@ -1062,22 +1061,6 @@ function putPerson(email, role) {
   const back = dropped.find((p) => sameName(p.email, email));      // removed a moment ago, then added again
   if (back) { dropped = dropped.filter((p) => p !== back); people.push({ ...back, role }); }
   else people.push({ email, role });
-}
-function addPeople(role) {
-  const input = $(`b-${role}-email`);
-  for (const email of input.value.split(/[\s,;]+/).filter(Boolean)) {
-    const problem = !validEmail(email) ? `"${email}" isn't a full Gmail address.` : sameName(email, myEmail) ? "You own this box, so you already have access." : "";
-    if (problem) { input.focus(); throw friendly(problem); }
-    const there = people.find((p) => sameName(p.email, email));
-    if (there && there.role !== role) { input.focus(); throw friendly(`${email} is already ${ROLE_NAME[there.role]}. Remove them there first.`); }
-    if (!there) putPerson(email, role);
-  }
-  input.value = "";
-  drawPeople();
-}
-function onAddPeople(role) {
-  formError($("box-form"));
-  try { addPeople(role); $(`b-${role}-email`).focus(); } catch (e) { drawPeople(); formError($("box-form"), e.message); }
 }
 // Brings Drive in line with the form, one person at a time as Drive requires.
 async function finishSharing(box, sharing, message) {
@@ -1092,7 +1075,7 @@ async function finishSharing(box, sharing, message) {
   }
   if (!failed.length) return message;
   // The box itself is saved, so say exactly what is left to do.
-  setTimeout(() => ask("Sharing isn't finished", `${message}\nAccess couldn't be updated for:\n${failed.join("\n")}\nCheck the address, then open the box in Configure and try again.`));
+  setTimeout(() => ask("Sharing isn't finished", `${message}\nAccess couldn't be updated for:\n${failed.join("\n")}\nCheck their Gmail address under Users, then open the box in Configure and try again.`));
   return "";
 }
 
@@ -1225,10 +1208,7 @@ function wire() {
   $("u-delete").onclick = deleteUser;
   $("box-form").onsubmit = saveBox;
   $("b-delete").onclick = deleteBox;
-  for (const role of ["writer", "reader"]) {
-    $(`b-${role}-add`).onclick = () => onAddPeople(role);
-    $(`b-${role}-email`).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); onAddPeople(role); } };
-  }
+  $("user-dialog").addEventListener("close", () => { if ($("box-dialog").open) drawPeople(); });   // a new user can be added to the box at once
 
   // Coming back from Google Sheets: show what changed there.
   document.addEventListener("visibilitychange", async () => {

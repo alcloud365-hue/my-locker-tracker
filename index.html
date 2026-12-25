@@ -189,22 +189,6 @@
     </form>
   </dialog>
 
-  <!-- ============ Add / edit user ============ -->
-  <dialog id="user-dialog" class="sheet" aria-labelledby="user-title">
-    <form id="user-form" novalidate>
-      <header><h2 id="user-title"></h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="ico"><use href="#i-close" /></svg></button></header>
-      <div class="sheet-body">
-        <label class="field"><span>Name</span><input id="u-name" type="text" autocomplete="off" placeholder="Full name" /></label>
-        <label class="field"><span>Gmail address</span><input id="u-email" type="email" autocomplete="off" placeholder="name@gmail.com" /></label>
-        <label class="field"><span>Phone <i>optional</i></span><input id="u-phone" type="tel" autocomplete="off" placeholder="555 123 4567" /></label>
-        <fieldset><legend>Role</legend><div id="u-role" class="segment"></div></fieldset>
-        <p class="fine">Adding someone here saves their details. To give them access, open a box and share it with them.</p>
-        <button type="button" id="u-delete" class="text-btn danger">Remove this user</button>
-      </div>
-      <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
-    </form>
-  </dialog>
-
   <!-- ============ Add / edit box ============ -->
   <dialog id="box-dialog" class="sheet" aria-labelledby="box-title">
     <form id="box-form" novalidate>
@@ -223,19 +207,32 @@
           <div id="b-share-lists">
           <fieldset><legend>Access users</legend>
             <p class="fine">Can check valuables in and out and make changes.</p>
-            <div class="add-line"><input id="b-writer-email" type="text" inputmode="email" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Access user Gmail ID" aria-label="Access user Gmail ID" /><button type="button" id="b-writer-add" class="btn quiet">Add</button></div>
             <div id="b-writer-known" class="chips"></div>
             <div id="b-writer-list" class="people"></div>
           </fieldset>
           <fieldset><legend>View users</legend>
             <p class="fine">Can look, but not change anything.</p>
-            <div class="add-line"><input id="b-reader-email" type="text" inputmode="email" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="View user Gmail ID" aria-label="View user Gmail ID" /><button type="button" id="b-reader-add" class="btn quiet">Add</button></div>
             <div id="b-reader-known" class="chips"></div>
             <div id="b-reader-list" class="people"></div>
           </fieldset>
           </div>
         </div>
         <button type="button" id="b-delete" class="text-btn danger">Delete this box</button>
+      </div>
+      <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
+    </form>
+  </dialog>
+
+  <!-- ============ Add / edit user ============ -->
+  <dialog id="user-dialog" class="sheet" aria-labelledby="user-title">
+    <form id="user-form" novalidate>
+      <header><h2 id="user-title"></h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="ico"><use href="#i-close" /></svg></button></header>
+      <div class="sheet-body">
+        <label class="field"><span>Name</span><input id="u-name" type="text" autocomplete="off" placeholder="Full name" /></label>
+        <label class="field"><span>Gmail address</span><input id="u-email" type="email" autocomplete="off" placeholder="name@gmail.com" /></label>
+        <label class="field"><span>Phone <i>optional</i></span><input id="u-phone" type="tel" autocomplete="off" placeholder="555 123 4567" /></label>
+        <p class="fine">Adding someone here only saves their details. You choose what they can see in each Safe Deposit Box.</p>
+        <button type="button" id="u-delete" class="text-btn danger">Remove this user</button>
       </div>
       <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
     </form>

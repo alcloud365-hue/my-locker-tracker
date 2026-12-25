@@ -203,9 +203,6 @@ fieldset .field { margin: 14px 0; }
 .sheet h3 { margin: 4px 0 6px; padding-top: 20px; border-top: 1px solid var(--line); font: 400 19px/1.2 var(--serif); color: var(--green); }
 #b-share-lists { margin-top: 16px; }
 #b-share fieldset .fine { margin: -4px 0 8px; }
-.add-line { display: flex; gap: 8px; }
-.add-line .btn { min-height: 48px; }
-#b-share .chips { margin-top: 8px; }
 .people { margin-top: 6px; }
 .people .row { min-height: 50px; }
 .people .row-text b { font-size: 15px; }
