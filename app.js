@@ -912,8 +912,13 @@ function saveUser(e) {
   submitForm($("user-form"), async () => {
     const u = { id: editUser?.id || "u_" + Date.now(), name: $("u-name").value.trim(), email: $("u-email").value.trim(), phone: $("u-phone").value.trim() };
     if (!u.name) throw friendly("Enter their name.");
-    if (!validEmail(u.email)) throw friendly("Enter their full Gmail address.");
+    if (!validEmail(u.email)) throw friendly("Enter their full Gmail address, like xxx@gmail.com.");
     if (state.users.some((x) => x.id !== u.id && sameName(x.email, u.email))) throw friendly("That Gmail address is already in your list.");
+    // Google Drive can only show a shared box to a Google account, so a Yahoo or Outlook address is usually a mistake.
+    if (!/@(gmail|googlemail)\.com$/i.test(u.email) && !sameName(u.email, editUser?.email || "")) {
+      const use = await ask("This isn't a Gmail address", `${u.email}\nA shared box only appears for someone who signs in with a Google account. Use their xxx@gmail.com address if they have one.`, [["", "Change it"], ["use", "Use it anyway", "quiet"]]);
+      if (!use) { setTimeout(() => $("u-email").focus()); throw null; }       // back to the form, nothing saved
+    }
     await changeRegistry(() => { const i = state.users.findIndex((x) => x.id === u.id); if (i < 0) state.users.push(u); else state.users[i] = u; });
     return `${u.name} is saved.`;
   });
