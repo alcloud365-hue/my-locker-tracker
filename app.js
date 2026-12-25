@@ -256,6 +256,7 @@ function signOut() {
   accessToken = null; tokenExpiry = 0;
   state = { security: null, users: [], lockers: [] };
   items = []; sheetTitleCache.clear();
+  imgCache.forEach((u) => { if (u.startsWith("blob:")) URL.revokeObjectURL(u); }); imgCache.clear();
   folderId = dataFileId = null;
   $("app-screen").hidden = true; $("pin-screen").hidden = true; $("auth-screen").hidden = false;
 }
@@ -439,14 +440,28 @@ function driveIdFromUrl(u) {
   const m = u.match(/\/d\/([a-zA-Z0-9_-]{20,})/) || u.match(/[?&]id=([a-zA-Z0-9_-]{20,})/) || u.match(/\/file\/d\/([a-zA-Z0-9_-]{20,})/);
   return m ? m[1] : "";
 }
-function photoThumbUrl(photo) {
+const imgCache = new Map();  // photo key -> displayable src (objectURL or direct URL)
+// Resolve any stored photo (Drive link/id or direct URL) to something an <img> can show.
+// For Drive files the app owns, fetch the bytes with our token (works even when private).
+async function resolvePhotoSrc(photo) {
   if (!photo) return "";
-  if (/drive\.google\.com/i.test(photo) || /^[a-zA-Z0-9_-]{25,}$/.test(photo)) {
-    const id = driveIdFromUrl(photo) || photo;
-    return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w400` : "";
+  if (imgCache.has(photo)) return imgCache.get(photo);
+  // direct image URL
+  if (/^https?:\/\/.+\.(png|jpe?g|gif|webp|bmp|svg)(\?|#|$)/i.test(photo)) { imgCache.set(photo, photo); return photo; }
+  const id = driveIdFromUrl(photo) || (/^[a-zA-Z0-9_-]{25,}$/.test(photo) ? photo : "");
+  if (id) {
+    try {
+      const res = await apiFetch(`${API}/files/${id}?alt=media`);
+      const url = URL.createObjectURL(await res.blob());
+      imgCache.set(photo, url);
+      return url;
+    } catch (_) {
+      const t = `https://drive.google.com/thumbnail?id=${id}&sz=w400`;  // fallback for links we don't own
+      imgCache.set(photo, t);
+      return t;
+    }
   }
-  if (/^https?:\/\/.+\.(png|jpe?g|gif|webp|bmp|svg)(\?|#|$)/i.test(photo)) return photo;
-  return ""; // e.g. Google Photos album links can't be embedded directly
+  return "";
 }
 function renderItemsInto(grid, list) {
   grid.innerHTML = "";
@@ -455,20 +470,25 @@ function renderItemsInto(grid, list) {
     const inL = it.status === "In box";
     const dl = inL ? (it.insideDate ? `Placed: ${it.insideDate}` : "") : (it.outsideDate ? `Taken out: ${it.outsideDate}` : "");
     const card = document.createElement("div"); card.className = "item-card"; card.onclick = () => openItemDialog(it.id);
-    const thumbUrl = photoThumbUrl(it.photo);
     const photoLink = it.photo && /^https?:\/\//i.test(it.photo)
       ? `<a class="item-photo" href="${esc(it.photo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📷</a>` : "";
-    const thumb = thumbUrl
-      ? `<img src="${esc(thumbUrl)}" alt="" loading="lazy" onerror="this.parentNode.textContent='💍'" />`
-      : "💍";
     card.innerHTML = `
-      <div class="item-thumb">${thumb}</div>
+      <div class="item-thumb">💍</div>
       <div class="item-body">
         <p class="item-name">${esc(it.name)} ${photoLink}</p>
         <div class="item-meta"><span>${esc(it.locker || "—")}</span><span class="badge ${inL ? "in" : "out"}">${inL ? "In box" : "Taken out"}</span></div>
         ${dl ? `<div class="item-date">${esc(dl)}</div>` : ""}
       </div>`;
     grid.appendChild(card);
+    if (it.photo) {
+      const thumbEl = card.querySelector(".item-thumb");
+      resolvePhotoSrc(it.photo).then((src) => {
+        if (!src) return;
+        const img = new Image(); img.alt = ""; img.loading = "lazy";
+        img.onload = () => { thumbEl.textContent = ""; thumbEl.appendChild(img); };
+        img.src = src;
+      }).catch(() => {});
+    }
   }
 }
 
@@ -513,10 +533,13 @@ function togglePhotoSection() {
   $("photo-section").hidden = $("f-status").value !== "new";
 }
 function showDialogPhotoPreview(photo) {
-  const url = photoThumbUrl(photo);
   const img = $("photo-preview-img"), box = $("photo-preview");
-  if (url) { img.onerror = () => { box.hidden = true; }; img.src = url; box.hidden = false; }
-  else { box.hidden = true; img.removeAttribute("src"); }
+  if (!photo) { box.hidden = true; img.removeAttribute("src"); return; }
+  resolvePhotoSrc(photo).then((src) => {
+    if (!src) { box.hidden = true; return; }
+    img.onerror = () => { box.hidden = true; };
+    img.src = src; box.hidden = false;
+  }).catch(() => { box.hidden = true; });
 }
 function setPendingPhoto(fileOrBlob, objectUrl) {
   pendingPhotoFile = fileOrBlob;
@@ -621,7 +644,7 @@ async function saveItem(e) {
   const touched = new Set();
   try {
     let photo = $("f-photo-link").value.trim();
-    if (pendingPhotoFile) { setSync("Uploading photo…"); photo = await uploadPhoto(pendingPhotoFile); setSync(""); }
+    if (pendingPhotoFile) { setSync("Uploading photo…"); const lk = lockerBySheet(locker); photo = await uploadPhoto(pendingPhotoFile, lk && lk.folderId); setSync(""); }
     if (target) {
       const oldLocker = target.locker;
       target.name = name; target.locker = locker; target.status = status; target.notes = notes;
@@ -638,12 +661,11 @@ async function saveItem(e) {
   } catch (err) { console.error(err); setSync(""); toast("Could not save to the sheet. Check your connection / access."); }
   finally { btn.disabled = false; btn.textContent = "Save"; }
 }
-async function uploadPhoto(file) {
-  await ensureFolder();
-  const id = await createFileMeta({ name: `photo-${Date.now()}-${file.name || "img.jpg"}`, parents: [folderId], mimeType: file.type || "image/jpeg" });
+async function uploadPhoto(file, parentId) {
+  if (!parentId) { await ensureFolder(); parentId = folderId; }
+  const id = await createFileMeta({ name: `photo-${Date.now()}-${file.name || "img.jpg"}`, parents: [parentId], mimeType: file.type || "image/jpeg" });
   await uploadMedia(id, file, file.type || "image/jpeg");
-  try { const res = await apiFetch(`${API}/files/${id}?fields=webViewLink`); return (await res.json()).webViewLink || sheetEditUrl(id); }
-  catch (_) { return `https://drive.google.com/file/d/${id}/view`; }
+  return `https://drive.google.com/file/d/${id}/view`;
 }
 async function deleteItem() {
   if (!editingId || !confirm("Delete this item from the sheet?")) return;
@@ -707,9 +729,10 @@ function fillShareUserList() {
   const dl = $("share-user-options");
   if (dl) dl.innerHTML = state.users.map((u) => `<option value="${esc(u.email)}">${esc(u.name)}</option>`).join("");
 }
+function shareTargetId(lk) { return lk.folderId || lk.sheetId; }  // share the whole folder when we have one
 async function renderShareList(lk) {
   const box = $("l-share-list"); box.innerHTML = `<p class="muted small">Loading who has access…</p>`;
-  const perms = await listPermissions(lk.sheetId);
+  const perms = await listPermissions(shareTargetId(lk));
   box.innerHTML = "";
   const others = perms.filter((p) => p.role !== "owner");
   if (!others.length) { box.innerHTML = `<p class="muted small">Not shared with anyone yet.</p>`; return; }
@@ -718,22 +741,22 @@ async function renderShareList(lk) {
     row.innerHTML = `<div class="row-main"><span class="row-title">${esc(p.emailAddress || p.displayName || "user")}</span><span class="row-sub">${p.role === "writer" ? "Can edit" : "View only"}</span></div><button class="btn btn-ghost btn-sm" type="button">Remove</button>`;
     row.querySelector("button").onclick = async () => {
       if (!confirm(`Stop sharing "${lk.name}" with ${p.emailAddress}?`)) return;
-      try { await unsharePermission(lk.sheetId, p.id); renderShareList(lk); toast("Access removed"); }
-      catch (_) { toast("Couldn't remove access (is this a sheet you own?)."); }
+      try { await unsharePermission(shareTargetId(lk), p.id); renderShareList(lk); toast("Access removed"); }
+      catch (_) { toast("Couldn't remove access (is this one you created in the app?)."); }
     };
     box.appendChild(row);
   });
 }
 async function shareLocker() {
-  const lk = state.lockers.find((l) => l.name === editingLockerName); if (!lk || !lk.sheetId) return;
+  const lk = state.lockers.find((l) => l.name === editingLockerName); if (!lk || !shareTargetId(lk)) return;
   const email = $("l-share-email").value.trim(); const role = $("l-share-role").value;
   if (!email) return;
   const btn = $("l-share-btn"); btn.disabled = true; btn.textContent = "Sharing…";
   try {
-    await shareFile(lk.sheetId, email, role);
+    await shareFile(shareTargetId(lk), email, role);   // sharing the folder shares its sheet + photos
     $("l-share-email").value = ""; renderShareList(lk);
     toast(`Shared "${lk.name}" with ${email}`);
-  } catch (err) { console.error(err); toast("Couldn't share. You can only share sheets you created in the app."); }
+  } catch (err) { console.error(err); toast("Couldn't share. You can only share boxes you created in the app."); }
   finally { btn.disabled = false; btn.textContent = "Share"; }
 }
 async function saveLocker(e) {
@@ -758,7 +781,7 @@ async function saveLocker(e) {
     } else {
       if (state.lockers.some((l) => l.name === newName)) { toast("A Safe Deposit Box with that name already exists."); return; }
       const source = [...document.getElementsByName("l-source")].find((r) => r.checked).value;
-      let sheetId = "", sheetUrl = "";
+      let sheetId = "", sheetUrl = "", boxFolderId = "";
       setSync("Setting up the Google Sheet…");
       if (source === "link") {
         sheetId = parseSheetId($("l-url").value);
@@ -769,12 +792,16 @@ async function saveLocker(e) {
         if (!rows.length) await sheetWrite(sheetId, [HEADER]);
       } else {
         await ensureFolder();
-        sheetId = await createFileMeta({ name: newName, mimeType: SHEET_MIME, parents: [folderId] });
+        // one folder per box: Safe-Deposit-<name>-<year>, holding the sheet + photos
+        const yr = new Date().getFullYear();
+        const safe = newName.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "_");
+        boxFolderId = await createFileMeta({ name: `Safe-Deposit-${safe}-${yr}`, mimeType: "application/vnd.google-apps.folder", parents: [folderId] });
+        sheetId = await createFileMeta({ name: newName, mimeType: SHEET_MIME, parents: [boxFolderId] });
         sheetTitleCache.set(sheetId, "Sheet1");
         sheetUrl = sheetEditUrl(sheetId);
         await sheetWrite(sheetId, [HEADER]);
       }
-      state.lockers.push({ name: newName, sheetId, sheetUrl, address });
+      state.lockers.push({ name: newName, sheetId, sheetUrl, address, folderId: boxFolderId });
       await saveData();
       // load any rows from a linked sheet
       const lk = state.lockers.find((l) => l.name === newName);
