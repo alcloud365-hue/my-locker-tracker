@@ -372,7 +372,7 @@ function renderUsers() {
   const box = $("users-list"); box.innerHTML = "";
   state.users.forEach((u) => {
     const row = document.createElement("div"); row.className = "row"; row.onclick = () => openUserDialog(u.id);
-    row.innerHTML = `<div class="row-main"><span class="row-title">${esc(u.name)}</span><span class="row-sub">${esc(u.email)}</span></div><span class="row-badge">${esc(u.role || "")}</span>`;
+    row.innerHTML = `<div class="row-main"><span class="row-title">${esc(u.name)}</span><span class="row-sub">${esc(u.email)}${u.phone ? " · " + esc(u.phone) : ""}</span></div><span class="row-badge">${esc(u.role || "")}</span>`;
     box.appendChild(row);
   });
   if (!state.users.length) box.innerHTML = `<p class="muted small">No users yet. Add the family members you'll share lockers with, so you can pick them quickly when sharing.</p>`;
@@ -515,16 +515,16 @@ function openUserDialog(id) {
   editingUserId = id || null;
   const u = id ? state.users.find((x) => x.id === id) : null;
   $("user-dialog-title").textContent = u ? "Edit user" : "Add user";
-  $("u-name").value = u ? u.name : ""; $("u-email").value = u ? u.email : ""; $("u-role").value = u ? (u.role || "Viewer") : "Viewer";
+  $("u-name").value = u ? u.name : ""; $("u-email").value = u ? u.email : ""; $("u-phone").value = u ? (u.phone || "") : ""; $("u-role").value = u ? (u.role || "Viewer") : "Viewer";
   $("delete-user-btn").hidden = !u;
   $("user-dialog").showModal();
 }
 async function saveUser(e) {
   e.preventDefault();
-  const name = $("u-name").value.trim(), email = $("u-email").value.trim(), role = $("u-role").value;
+  const name = $("u-name").value.trim(), email = $("u-email").value.trim(), phone = $("u-phone").value.trim(), role = $("u-role").value;
   if (!name || !email) return;
-  if (editingUserId) { const u = state.users.find((x) => x.id === editingUserId); Object.assign(u, { name, email, role }); }
-  else state.users.push({ id: "u_" + Date.now(), name, email, role });
+  if (editingUserId) { const u = state.users.find((x) => x.id === editingUserId); Object.assign(u, { name, email, phone, role }); }
+  else state.users.push({ id: "u_" + Date.now(), name, email, phone, role });
   await saveData(); $("user-dialog").close(); renderUsers(); toast("Saved");
 }
 async function deleteUser() {

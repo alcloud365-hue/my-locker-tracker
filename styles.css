@@ -1,5 +1,5 @@
 :root {
-  --bg: #f5ecd6;
+  --bg: #fefbee;
   --surface: #ffffff;
   --border: #d8dee4;
   --text: #1f2328;
@@ -55,11 +55,11 @@ body {
 /* ---------- Auth screen ---------- */
 .auth-screen { display: grid; place-items: center; padding: 24px; }
 .auth-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--bg);
+  border: none;
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 36px 28px;
+  box-shadow: none;
+  padding: 24px 28px;
   max-width: 420px;
   width: 100%;
   text-align: center;
