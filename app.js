@@ -299,15 +299,15 @@ async function loadPhoto(photo) {
   try { return URL.createObjectURL(await (await apiFetch(`${API}/files/${id}?alt=media`)).blob()); }
   catch { return `https://drive.google.com/thumbnail?id=${id}&sz=w400`; }  // a photo someone else added
 }
+// Resolves once every picture is on screen (or has failed), so a print never misses one.
 function fillThumbs(root) {
-  root.querySelectorAll("[data-photo]").forEach(async (el) => {
+  return Promise.all([...root.querySelectorAll("[data-photo]")].map(async (el) => {
     const src = await photoSrc(el.dataset.photo);
     if (!src) return;
     const img = new Image();
     img.alt = "";
-    img.onload = () => el.replaceChildren(img);
-    img.src = src;
-  });
+    await new Promise((done) => { img.onload = () => { el.replaceChildren(img); done(); }; img.onerror = done; img.src = src; });
+  }));
 }
 const thumb = (it) => `<span class="thumb"${it.photo ? ` data-photo="${esc(it.photo)}"` : ""}>${icon("gem")}</span>`;
 
@@ -423,7 +423,7 @@ function enterApp() {
 //  Moving between screens (the phone's Back button works too)
 // ============================================================
 let view = "home", currentBox = "", configTab = "boxes", lastSync = Date.now();
-const filters = { cfgBox: ALL, cfgStatus: ALL, boxStatus: ALL, reportBox: ALL, reportStatus: ALL, reportYear: ALL };
+const filters = { cfgBox: ALL, cfgStatus: ALL, boxStatus: ALL, reportBox: ALL, reportStatus: ALL, reportYear: ALL, reportLayout: "photos" };
 function showView(name, box = "", how = "push") {
   view = name; currentBox = box;
   if (how === "push") history.pushState({ view, box, depth: (history.state?.depth || 0) + 1 }, "");
@@ -634,28 +634,50 @@ function renderReport() {
   filterChips("report-box", "reportBox", state.lockers.length > 1 ? boxOptions() : []);
   filterChips("report-status", "reportStatus", year ? [] : statusOptions);
 
+  filterChips("report-layout", "reportLayout", [["photos", "With photos"], ["list", "Simple list"]]);
+
   const inYear = (d) => yearOf(d) === year;
-  let total = 0;
-  const parts = state.lockers.filter((b) => !filters.reportBox || b.name === filters.reportBox).map((b) => {
-    const list = pickItems({ box: b.name, status: year ? ALL : filters.reportStatus }).filter((i) => !year || inYear(i.insideDate) || inYear(i.outsideDate)).sort(byName);
-    total += list.length;
-    if (!list.length) return "";
-    const date = (d) => (!year || inYear(d) ? esc(nice(d)) : "");
-    return `<h3>${esc(b.name)}</h3><p class="fine">${[b.address, boxNumber(b)].filter(Boolean).map((l) => esc(l) + ". ").join("")}${count(list.length, "valuable")}.</p>
-      <table><thead><tr><th>Valuable</th><th>${year ? "Status now" : "Status"}</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
-      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}"${year ? ` data-l="Status now"` : ""}>${i.status}</td><td class="nowrap" data-l="Date in">${date(i.insideDate)}</td><td class="nowrap" data-l="Date out">${date(i.outsideDate)}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
-  });
+  const boxes = state.lockers.filter((b) => !filters.reportBox || b.name === filters.reportBox);
+  const listOf = (b) => pickItems({ box: b.name, status: year ? ALL : filters.reportStatus }).filter((i) => !year || inYear(i.insideDate) || inYear(i.outsideDate)).sort(byName);
+  const all = boxes.flatMap(listOf);
+  const cameIn = (list) => list.filter((i) => (year ? inYear(i.insideDate) : i.status === IN)).length;
+  const wentOut = (list) => list.filter((i) => (year ? inYear(i.outsideDate) : i.status === OUT)).length;
+  const date = (d) => (!year || inYear(d) ? esc(nice(d)) : "");
+  const words = year ? ["checked in", "checked out"] : ["in safe", "checked out"];
+
   const intro = year
-    ? `${count(total, "valuable")} checked in or out during ${year}. Shows the latest check-in and check-out of each. Prepared ${nice(today())}.`
-    : `As of ${nice(today())}. ${count(total, "valuable")}${filters.reportStatus ? ", " + filters.reportStatus.toLowerCase() : ""}.`;
-  $("report-output").innerHTML = `<h2>${reportName()}</h2><p class="fine">${esc(intro)}</p>${parts.join("") || `<p class="empty">${year ? `Nothing was checked in or out in ${year}.` : "No valuables match."}</p>`}`;
+    ? `Valuables checked in or out during ${year}, with the latest check-in and check-out of each. Prepared ${nice(today())}.`
+    : `As of ${nice(today())}${filters.reportStatus ? `, ${filters.reportStatus.toLowerCase()} only` : ""}.`;
+  const stat = (kind, name, n, label) => `<div class="stat ${kind}"><span>${icon(name)}</span><p>${label}<b>${n}</b></p></div>`;
+  const tile = (b, n) => {
+    const list = listOf(b), inn = cameIn(list), out = wentOut(list);
+    return `<div class="box-tile tint-${n % 4}"><b>${esc(b.name)}</b>${[b.address, boxNumber(b)].filter(Boolean).map((l) => `<span>${esc(l)}</span>`).join("")}<p>${inn} ${words[0]}, ${out} ${words[1]}</p><i><u style="width:${inn + out ? Math.round((inn / (inn + out)) * 100) : 0}%"></u></i></div>`;
+  };
+  const card = (i) => `<article class="card"><div class="shot"><div class="pic"${i.photo ? ` data-photo="${esc(i.photo)}"` : ""}>${icon("gem")}</div><span class="tag${i.status === OUT ? " out" : ""}">${icon(i.status === OUT ? "out" : "in")}${i.status}</span></div>
+    <div class="card-text"><b>${esc(i.name)}</b>${boxes.length > 1 ? `<em>${esc(i.box)}</em>` : ""}${date(i.insideDate) ? `<span>In: ${date(i.insideDate)}</span>` : ""}${date(i.outsideDate) ? `<span>Out: ${date(i.outsideDate)}</span>` : ""}${i.notes ? `<span>${esc(i.notes)}</span>` : ""}</div></article>`;
+  const table = (b) => {
+    const list = listOf(b);
+    return list.length ? `<h3>${esc(b.name)}</h3><table><thead><tr><th>Valuable</th><th>${year ? "Status now" : "Status"}</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
+      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}"${year ? ` data-l="Status now"` : ""}>${i.status}</td><td class="nowrap" data-l="Date in">${date(i.insideDate)}</td><td class="nowrap" data-l="Date out">${date(i.outsideDate)}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>` : "";
+  };
+  $("report-output").innerHTML = `<header class="report-head"><img src="shield.webp" width="46" height="54" alt="" /><div><h2>${reportName()}</h2><p class="fine">${esc(intro)}</p></div></header>
+    <div class="stats">${stat("", "gem", all.length, year ? "Valuables" : "Total")}${stat("in", "in", cameIn(all), year ? "Checked in" : IN)}${stat("out", "out", wentOut(all), year ? "Checked out" : OUT)}</div>
+    <div class="box-tiles">${boxes.map(tile).join("")}</div>
+    ${!all.length ? `<p class="empty">${year ? `Nothing was checked in or out in ${year}.` : "No valuables match."}</p>`
+      : filters.reportLayout === "photos" ? `<div class="cards">${boxes.flatMap(listOf).map(card).join("")}</div>` : boxes.map(table).join("")}`;
+  reportReady = fillThumbs($("report-output"));
 }
+let reportReady = Promise.resolve();
 function chooseReport(year) {
   filters.reportYear = year;
   if (year) lastYear = year;
   render();
 }
-function printReport() {
+async function printReport() {
+  const btn = $("print-btn"), label = btn.textContent;
+  btn.disabled = true; btn.textContent = "Loading photos";
+  await Promise.race([reportReady, new Promise((r) => setTimeout(r, 15000))]);
+  btn.disabled = false; btn.textContent = label;
   const title = document.title;
   document.title = filters.reportYear ? reportName() : `${reportName()} ${today()}`;   // becomes the PDF's file name
   window.print();

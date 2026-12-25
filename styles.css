@@ -243,6 +243,50 @@ fieldset .field { margin: 14px 0; }
 .paper th, .paper td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .paper th { border-bottom: 2px solid var(--green); font-weight: 600; }
 .paper .nowrap { white-space: nowrap; }
+.report-head { display: flex; align-items: center; gap: 16px; }
+.report-head img { flex: none; }
+.stats, .box-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+.stat { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.stat > span { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 8px; background: var(--brass-pale); color: #80601a; }
+.stat.in > span { background: #dcebdf; color: var(--green); }
+.stat.out > span { background: #f9e2d4; color: var(--out); }
+.stat p { font-size: 14px; line-height: 1.3; color: var(--soft); }
+.stat b { display: block; font: 400 28px/1.1 var(--sans); font-weight: 600; color: var(--ink); }
+.box-tiles { margin-top: 12px; }
+.box-tile { padding: 14px 16px; border-radius: 8px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.box-tile b { display: block; margin-bottom: 2px; font: 400 18px/1.25 var(--serif); }
+.box-tile span { display: block; color: #435249; }
+.box-tile p { margin-top: 8px; font-weight: 600; }
+.box-tile i { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: rgb(20 38 30 / .14); overflow: hidden; }
+.box-tile u { display: block; height: 100%; background: currentColor; }
+.tint-0 { background: #e2efe5; color: #0b4a35; }
+.tint-1 { background: #f8edd5; color: #6b4d0e; }
+.tint-2 { background: #e1edf6; color: #1f4a6b; }
+.tint-3 { background: #f9e4e1; color: #7c2b22; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+.card { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; break-inside: avoid; }
+.shot { position: relative; }
+.pic { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; background: linear-gradient(150deg, #f8f0da, #ead9ad); color: #a88434; }
+.pic .ico { width: 44px; height: 44px; stroke-width: 1.1; }
+.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tag { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 4px; background: #e2efe5; color: var(--green); font-size: 13px; font-weight: 600; }
+.tag .ico { width: 14px; height: 14px; stroke-width: 2.2; }
+.tag.out { background: #fbe5d7; color: var(--out); }
+.card-text { padding: 11px 13px 13px; font-size: 14px; line-height: 1.45; color: var(--soft); overflow-wrap: anywhere; }
+.card-text b { display: block; font-size: 16px; line-height: 1.3; color: var(--ink); }
+.card-text em { display: block; margin: 2px 0 4px; font-style: normal; font-weight: 600; color: var(--green); }
+.card-text span { display: block; }
+@media screen and (max-width: 600px) {
+  .stats { gap: 8px; }
+  .stat { flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px; }
+  .stat > span { width: 34px; height: 34px; }
+  .stat { padding: 10px 8px; }
+  .stat p { font-size: 13px; white-space: nowrap; letter-spacing: -.01em; }
+  .stat b { font-size: 24px; }
+  .box-tiles { grid-template-columns: minmax(0, 1fr); }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .card-text { padding: 9px 10px 11px; }
+}
 @media screen and (max-width: 600px) {
   .paper thead { display: none; }
   .paper tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -253,7 +297,10 @@ fieldset .field { margin: 14px 0; }
 }
 @media print {
   .bar, .no-print, #toast { display: none !important; }
+  @page { margin: 12mm; }
   body { background: #fff; }
+  .paper, .paper * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .stat, .box-tile { break-inside: avoid; }
   .view { max-width: none; padding: 0; }
   .paper { border: 0; padding: 0; }
   tr { break-inside: avoid; }

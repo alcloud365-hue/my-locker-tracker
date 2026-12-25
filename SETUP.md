@@ -84,5 +84,18 @@ To open it to anyone (publishing), you'd click **Publish app** on the consent sc
 
 ---
 
+## Monthly report by email (free, optional)
+The app has no server, so it can't send anything while it is closed. A small script in your own Google account does it instead. Each person who owns boxes sets this up once; the people they share with need do nothing.
+
+1. Open **https://script.google.com** with the Google account that owns the boxes → **New project**.
+2. Delete what is there and paste all of [automation/monthly-report.gs](automation/monthly-report.gs). Press **Save**.
+3. In the menu at the top choose **sendTestToMe** → **Run**. Google asks for permission; because this is your own private script it says "Google hasn't verified this app". Choose **Advanced**, then **Go to (project name)**, and allow it.
+4. Check your inbox. The test sends every report to you only.
+5. Choose **turnOn** → **Run**. Reports now go out on the 1st of every month, around 8 in the morning. **turnOff** stops them.
+
+You get **My Active Safebox**. Each Access user gets **My Shared Safebox** with only the boxes shared with them. The day, the hour and whether Access users are included can be changed in the first lines of the script.
+
+---
+
 ## Later: App Store / Play Store
 When you're ready, wrap this exact folder with **Capacitor** (`npx cap add ios` / `android`) — it loads these same files in a native shell. You reuse ~all the code. You'll then need an Apple Developer account ($99/yr) and/or Google Play ($25 one-time). See README for notes.
