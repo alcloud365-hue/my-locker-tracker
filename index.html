@@ -202,16 +202,25 @@
           <p id="b-source-note" class="fine"></p>
           <label id="b-link-field" class="field" hidden><span>Link to the shared Sheet</span><input id="b-link" type="url" inputmode="url" placeholder="https://docs.google.com/spreadsheets/…" /></label>
         </fieldset>
-        <div id="b-manage">
-          <fieldset><legend>Share this box</legend>
-            <p class="fine">Shares the whole folder: the Sheet and every photo in it.</p>
-            <div id="b-people" class="chips"></div>
-            <label class="field"><span>Gmail address</span><input id="b-email" type="email" autocomplete="off" placeholder="name@gmail.com" /></label>
-            <div class="share-line"><div id="b-role" class="segment"></div><button type="button" id="b-share" class="btn quiet">Share</button></div>
-            <div id="b-shared" class="shared"></div>
+        <div id="b-share">
+          <h3>Who do you want to share this with?</h3>
+          <p id="b-share-note" class="fine"></p>
+          <div id="b-share-lists">
+          <fieldset><legend>Access users</legend>
+            <p class="fine">Can check valuables in and out and make changes.</p>
+            <div class="add-line"><input id="b-writer-email" type="text" inputmode="email" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Access user Gmail ID" aria-label="Access user Gmail ID" /><button type="button" id="b-writer-add" class="btn quiet">Add</button></div>
+            <div id="b-writer-known" class="chips"></div>
+            <div id="b-writer-list" class="people"></div>
           </fieldset>
+          <fieldset><legend>View users</legend>
+            <p class="fine">Can look, but not change anything.</p>
+            <div class="add-line"><input id="b-reader-email" type="text" inputmode="email" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="View user Gmail ID" aria-label="View user Gmail ID" /><button type="button" id="b-reader-add" class="btn quiet">Add</button></div>
+            <div id="b-reader-known" class="chips"></div>
+            <div id="b-reader-list" class="people"></div>
+          </fieldset>
+          </div>
         </div>
-        <button type="button" id="b-delete" class="text-btn danger">Remove this box</button>
+        <button type="button" id="b-delete" class="text-btn danger">Delete this box</button>
       </div>
       <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
     </form>

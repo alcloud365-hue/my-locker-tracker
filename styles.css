@@ -167,11 +167,15 @@ fieldset .field { margin: 14px 0; }
 .photo-row button:hover { border-color: var(--green); background: var(--brass-pale); }
 .preview { margin-bottom: 10px; border-radius: 4px; overflow: hidden; background: var(--brass-pale); }
 .preview img { display: block; width: 100%; max-height: 240px; object-fit: contain; }
-.share-line { display: flex; gap: 10px; }
-.share-line .segment { flex: 1; }
-.share-line .btn { min-height: 50px; }
-.shared { margin-top: 14px; }
-.shared .row { min-height: 56px; }
+.sheet h3 { margin: 4px 0 6px; padding-top: 20px; border-top: 1px solid var(--line); font: 400 19px/1.2 var(--serif); color: var(--green); }
+#b-share-lists { margin-top: 16px; }
+#b-share fieldset .fine { margin: -4px 0 8px; }
+.add-line { display: flex; gap: 8px; }
+.add-line .btn { min-height: 48px; }
+#b-share .chips { margin-top: 8px; }
+.people { margin-top: 6px; }
+.people .row { min-height: 50px; }
+.people .row-text b { font-size: 15px; }
 .camera video { display: block; width: 100%; max-height: 60dvh; background: #02251a; border-radius: 4px; }
 .camera .fine { margin-top: 10px; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }

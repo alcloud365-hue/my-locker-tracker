@@ -33,6 +33,7 @@ let state = emptyState();        // registry: { security, users, lockers }
 let items = [];                  // every row of every Sheet
 let folderId = null, dataFileId = null;
 let unlocked = false;
+let myEmail = "";
 function emptyState() { return { security: null, users: [], lockers: [] }; }
 
 // ============================================================
@@ -269,6 +270,7 @@ async function signIn() {
     label.textContent = "Opening your boxes";
     await loadRegistry();
     await syncAll();
+    myEmail = await apiFetch(`${API}/about?fields=user(emailAddress)`).then((r) => r.json()).then((j) => j.user.emailAddress, () => "");
     showGate("pin-screen");
     startPin(state.security ? "enter" : "create");
   } catch (e) {
@@ -406,7 +408,7 @@ function renderConfigure() {
   ["users", "boxes", "items"].forEach((t) => ($("tab-" + t).hidden = t !== configTab));
 
   $("users-count").textContent = count(state.users.length, "user");
-  fillRows($("users-list"), state.users.map((u) => ({ title: u.name, lines: [u.email, [u.role, u.phone].filter(Boolean).join(", ")], open: () => openUser(u) })),
+  fillRows($("users-list"), state.users.map((u) => ({ title: u.name, lines: [u.email, [ROLES[u.role], u.phone].filter(Boolean).join(", ")], open: () => openUser(u) })),
     "Add the family members you share boxes with.");
 
   $("boxes-count").textContent = count(state.lockers.length, "box", "boxes");
@@ -540,7 +542,7 @@ async function submitForm(form, work) {
     const message = await work();
     form.closest("dialog").close();
     render();
-    toast(message);
+    if (message) toast(message);
   } catch (e) {
     if (e) formError(form, explain(e, "That couldn't be saved. Please try again."));
     render();
@@ -727,12 +729,13 @@ function capture() {
 // ============================================================
 //  Add / edit user
 // ============================================================
+const ROLES = { Owner: "Owner", Editor: "Access user", Viewer: "View user" };
 let editUser = null, userRole = "Viewer";
 function openUser(u) {
   editUser = u; userRole = u?.role || "Viewer";
   $("user-title").textContent = u ? "Edit User" : "Add User";
   $("u-name").value = u?.name || ""; $("u-email").value = u?.email || ""; $("u-phone").value = u?.phone || "";
-  choices("u-role", [["Owner", "Owner"], ["Editor", "Editor"], ["Viewer", "Viewer"]], userRole, (v) => (userRole = v));
+  choices("u-role", Object.entries(ROLES), userRole, (v) => (userRole = v));
   $("u-delete").hidden = !u;
   openSheet($("user-dialog"));
 }
@@ -756,31 +759,22 @@ async function deleteUser() {
 // ============================================================
 //  Add / edit box, sharing
 // ============================================================
-let editBox = null, boxSource = "new", shareRole = "writer";
+let editBox = null, boxSource = "new";
 function openBox(b) {
-  editBox = b; boxSource = "new"; shareRole = "writer";
+  editBox = b; boxSource = "new";
   $("box-title").textContent = b ? "Edit Safe Deposit Box" : "Add Safe Deposit Box";
   $("b-name").value = b?.name || ""; $("b-address").value = b?.address || ""; $("b-number").value = b?.number || "";
-  $("b-link").value = ""; $("b-email").value = "";
+  $("b-link").value = ""; $("b-writer-email").value = ""; $("b-reader-email").value = "";
   $("b-source-field").hidden = Boolean(b);
-  $("b-manage").hidden = !b?.sheetId;
   $("b-delete").hidden = !b;
   choices("b-source", [["new", "Create New Content"], ["link", "Existing Content Folder Link"]], boxSource, (v) => { boxSource = v; drawSource(); });
+  startPeople(b);
   drawSource();
-  if (b?.sheetId) {
-    drawRole();
-    choices("b-people", state.users.map((u) => [u.email, u.name]), "", (email) => {
-      $("b-email").value = email;
-      shareRole = state.users.find((u) => u.email === email).role === "Viewer" ? "reader" : "writer";
-      drawRole();
-    });
-    drawShared(b);
-  }
   openSheet($("box-dialog"));
 }
-const drawRole = () => choices("b-role", [["writer", "Can edit"], ["reader", "View only"]], shareRole, (v) => (shareRole = v));
 function drawSource() {
   $("b-link-field").hidden = boxSource !== "link";
+  $("b-share").hidden = boxSource === "link";          // only the box's creator can share it
   $("b-source-note").textContent = boxSource === "link"
     ? "For a box someone shared with you. Open their folder in Google Drive, open the Sheet inside it, and paste that link."
     : "Makes a new folder in your Google Drive with a Sheet for the valuables. Photos go in the same folder.";
@@ -793,6 +787,8 @@ function saveBox(e) {
       if (!value) { $(id).focus(); throw friendly(message); }
     }
     if (state.lockers.some((l) => l.name !== editBox?.name && sameName(l.name, name))) throw friendly("You already have a box with that name.");
+    const sharing = !$("b-share").hidden && !$("b-share-lists").hidden;
+    if (sharing) ["writer", "reader"].forEach(addPeople);       // an address typed without pressing Add still counts
 
     if (editBox) {
       const old = editBox.name;
@@ -801,21 +797,30 @@ function saveBox(e) {
         items.forEach((i) => { if (i.box === old) i.box = name; });
         if (filters.cfgBox === old) filters.cfgBox = name;
         if (filters.reportBox === old) filters.reportBox = name;
-        await apiFetch(`${API}/files/${editBox.sheetId}`, sendJson("PATCH", { name })).catch(console.error);  // the name in Drive is only cosmetic
       }
-      return `${name} is saved.`;
+      if (editBox.folderId) await renameInDrive(editBox.sheetId, () => ACTIVE + name).catch(console.error);   // only cosmetic
+      return finishSharing(boxNamed(name), sharing, `${name} is saved.`);
     }
 
     const box = boxSource === "link" ? await linkSheet($("b-link").value.trim()) : await createBoxFolder(name);
     await changeRegistry(() => state.lockers.push({ ...box, name, address, number }));
     await syncBox(boxNamed(name));
-    return `${name} is ready.`;
+    return finishSharing(boxNamed(name), sharing, `${name} is ready.`);
   });
+}
+// Names in Drive: Safe-Deposit-Box-<name>-<year> / MyLT_Active_<name>.
+// Deleting a box renames them to Old_MyLT_Safe-Deposit-Box-... / MyLT_Deleted_<name>.
+const ACTIVE = "MyLT_Active_", DELETED = "MyLT_Deleted_", OLD_FOLDER = "Old_MyLT_";
+async function renameInDrive(id, newName) {
+  try {
+    const { name } = await (await apiFetch(`${API}/files/${id}?fields=name`)).json();
+    if (newName(name) !== name) await apiFetch(`${API}/files/${id}`, sendJson("PATCH", { name: newName(name) }));
+  } catch (e) { if (e.status !== 404) throw e; }        // already gone from Drive
 }
 async function createBoxFolder(name) {
   const safe = name.replace(/[\\/:*?"<>|]+/g, "").trim().replace(/\s+/g, "_");
   const boxFolder = await createFile({ name: `Safe-Deposit-Box-${safe}-${new Date().getFullYear()}`, mimeType: FOLDER_MIME, parents: [await ensureFolder()] });
-  const sheetId = await createFile({ name, mimeType: SHEET_MIME, parents: [boxFolder] });
+  const sheetId = await createFile({ name: ACTIVE + name, mimeType: SHEET_MIME, parents: [boxFolder] });
   await writeRow(sheetId, 0, HEADER);
   return { sheetId, folderId: boxFolder };
 }
@@ -830,50 +835,102 @@ async function linkSheet(link) {
   return { sheetId, folderId: "" };
 }
 async function deleteBox() {
-  const name = editBox.name;
-  if (!await ask(`Remove ${name}?`, "It leaves this app only. The folder, Sheet and photos stay in Google Drive.", [["yes", "Remove box", "warn"], ["", "Keep it", "quiet"]])) return;
+  const { name, sheetId, folderId: boxFolder } = editBox;
+  const body = boxFolder
+    ? "Nothing is erased. In your Google Drive the folder is marked Old_MyLT_ and the Sheet MyLT_Deleted_.\nPeople you shared it with can still open that folder."
+    : "It leaves your app only. The owner's folder and Sheet are not changed.";
+  if (!await ask(`Delete ${name}?`, body, [["yes", "Delete box", "warn"], ["", "Keep it", "quiet"]])) return;
   submitForm($("box-form"), async () => {
+    if (boxFolder) {              // rename first: if this fails, the box stays in the app and can be deleted again
+      await renameInDrive(sheetId, () => DELETED + name);
+      await renameInDrive(boxFolder, (n) => (n.startsWith(OLD_FOLDER) ? n : OLD_FOLDER + n));
+    }
     await changeRegistry(() => (state.lockers = state.lockers.filter((l) => l.name !== name)));
     items = items.filter((i) => i.box !== name);
     if (filters.cfgBox === name) filters.cfgBox = ALL;
     if (filters.reportBox === name) filters.reportBox = ALL;
-    return `${name} is removed from the app.`;
+    return `${name} is deleted.`;
   });
 }
 const shareId = (b) => b.folderId || b.sheetId;      // the folder carries the Sheet and photos
-async function drawShared(b) {
-  const el = $("b-shared");
-  el.innerHTML = `<p class="fine">Checking who has access</p>`;
-  let people;
-  try { people = (await (await apiFetch(`${API}/files/${shareId(b)}/permissions?fields=permissions(id,emailAddress,role,type)`)).json()).permissions.filter((p) => p.type === "user" && p.role !== "owner"); }
-  catch { if (editBox === b) el.innerHTML = `<p class="fine">Only the person who created this box can change sharing.</p>`; return; }
-  if (editBox !== b) return;
-  el.innerHTML = people.length ? "" : `<p class="fine">Not shared with anyone yet.</p>`;
-  people.forEach((p) => {
-    const row = document.createElement("div");
-    row.className = "row";
-    row.innerHTML = `<span class="row-text"><b>${esc(p.emailAddress)}</b><span>${p.role === "writer" ? "Can edit" : "View only"}</span></span><button type="button" class="btn quiet small">Remove</button>`;
-    row.lastChild.onclick = async () => {
-      if (!await ask("Stop sharing?", `${p.emailAddress} will no longer be able to open ${b.name}.`, [["yes", "Stop sharing", "warn"], ["", "Keep sharing", "quiet"]])) return;
-      try { await apiFetch(`${API}/files/${shareId(b)}/permissions/${p.id}`, { method: "DELETE" }); toast("Access removed."); }
-      catch (e) { formError($("box-form"), explain(e, "Access couldn't be removed.")); }
-      drawShared(b);
-    };
-    el.append(row);
-  });
-}
-async function shareBox() {
-  const b = editBox, email = $("b-email").value.trim(), btn = $("b-share"), form = $("box-form");
-  if (!validEmail(email)) return formError(form, "Enter the Gmail address to share with.");
-  formError(form);
-  btn.disabled = true;
+
+// The people on the form. Nothing changes in Drive until Save.
+let people = [], dropped = [];     // people: { email, role, id, was }; id and was are set once Drive knows them
+const ROLE_NAME = { writer: "an Access user", reader: "a View user" };
+async function startPeople(b) {
+  people = []; dropped = [];
+  const note = $("b-share-note"), lists = $("b-share-lists");
+  lists.hidden = Boolean(b);
+  note.textContent = b ? "Checking who has access" : "Optional. They get the whole folder: the list and its photos. You can add more people later.";
+  drawPeople();
+  if (!b) return;
   try {
-    await apiFetch(`${API}/files/${shareId(b)}/permissions?sendNotificationEmail=true&fields=id`, sendJson("POST", { role: shareRole, type: "user", emailAddress: email }));
-    $("b-email").value = "";
-    toast(`Shared with ${email}. Google is emailing them the link.`);
-    drawShared(b);
-  } catch (e) { formError(form, e.status === 403 ? "Only the person who created this box can share it." : explain(e, "Sharing didn't work. Check the address and try again.")); }
-  finally { btn.disabled = false; }
+    const all = (await (await apiFetch(`${API}/files/${shareId(b)}/permissions?fields=permissions(id,emailAddress,role,type)`)).json()).permissions;
+    if (editBox !== b) return;
+    people = all.filter((p) => p.type === "user" && p.role !== "owner").map((p) => ({ email: p.emailAddress, role: p.role === "reader" ? "reader" : "writer", id: p.id, was: p.role }));
+    note.textContent = "They get the whole folder: the list and its photos.";
+    lists.hidden = false;
+    drawPeople();
+  } catch (e) {
+    if (editBox === b) note.textContent = e.status === 403 || e.status === 404 ? "Only the person who created this box can change sharing." : explain(e, "Couldn't check who has access. Close this and try again.");
+  }
+}
+function drawPeople() {
+  for (const role of ["writer", "reader"]) {
+    const list = $(`b-${role}-list`);
+    list.replaceChildren(...people.filter((p) => p.role === role).map((p) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<span class="row-text"><b>${esc(p.email)}</b></span><button type="button" class="icon-btn" aria-label="Remove ${esc(p.email)}">${icon("close")}</button>`;
+      row.lastChild.onclick = () => { people = people.filter((x) => x !== p); if (p.id) dropped.push(p); drawPeople(); };
+      return row;
+    }));
+    // People already saved under Users, one tap to add.
+    const known = state.users.filter((u) => !sameName(u.email, myEmail) && !people.some((p) => sameName(p.email, u.email)));
+    $(`b-${role}-known`).replaceChildren(...known.map((u) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = "+ " + u.name;
+      b.onclick = () => { putPerson(u.email, role); drawPeople(); };
+      return b;
+    }));
+  }
+}
+function putPerson(email, role) {
+  const back = dropped.find((p) => sameName(p.email, email));      // removed a moment ago, then added again
+  if (back) { dropped = dropped.filter((p) => p !== back); people.push({ ...back, role }); }
+  else people.push({ email, role });
+}
+function addPeople(role) {
+  const input = $(`b-${role}-email`);
+  for (const email of input.value.split(/[\s,;]+/).filter(Boolean)) {
+    const problem = !validEmail(email) ? `"${email}" isn't a full Gmail address.` : sameName(email, myEmail) ? "You own this box, so you already have access." : "";
+    if (problem) { input.focus(); throw friendly(problem); }
+    const there = people.find((p) => sameName(p.email, email));
+    if (there && there.role !== role) { input.focus(); throw friendly(`${email} is already ${ROLE_NAME[there.role]}. Remove them there first.`); }
+    if (!there) putPerson(email, role);
+  }
+  input.value = "";
+  drawPeople();
+}
+function onAddPeople(role) {
+  formError($("box-form"));
+  try { addPeople(role); $(`b-${role}-email`).focus(); } catch (e) { drawPeople(); formError($("box-form"), e.message); }
+}
+// Brings Drive in line with the form, one person at a time as Drive requires.
+async function finishSharing(box, sharing, message) {
+  if (!sharing) return message;
+  const url = `${API}/files/${shareId(box)}/permissions`, failed = [];
+  const attempt = async (p, call) => { try { await call(); } catch (e) { console.error(e); failed.push(p.email); } };
+  const hello = `I shared my safe deposit box list "${box.name}" with you. To see it in My Locker Tracker, open ${location.origin}${location.pathname}, then Configure, Add Box, Existing Content Folder Link, and paste this link: https://docs.google.com/spreadsheets/d/${box.sheetId}/edit`;
+  for (const p of dropped) await attempt(p, () => apiFetch(`${url}/${p.id}`, { method: "DELETE" }).catch((e) => { if (e.status !== 404) throw e; }));
+  for (const p of people) {
+    if (!p.id) await attempt(p, () => apiFetch(`${url}?sendNotificationEmail=true&emailMessage=${encodeURIComponent(hello)}&fields=id`, sendJson("POST", { role: p.role, type: "user", emailAddress: p.email })));
+    else if (p.was !== p.role) await attempt(p, () => apiFetch(`${url}/${p.id}?fields=id`, sendJson("PATCH", { role: p.role })));
+  }
+  if (!failed.length) return message;
+  // The box itself is saved, so say exactly what is left to do.
+  setTimeout(() => ask("Sharing isn't finished", `${message}\nAccess couldn't be updated for:\n${failed.join("\n")}\nCheck the address, then open the box in Configure and try again.`));
+  return "";
 }
 
 // ============================================================
@@ -972,7 +1029,10 @@ function wire() {
   $("u-delete").onclick = deleteUser;
   $("box-form").onsubmit = saveBox;
   $("b-delete").onclick = deleteBox;
-  $("b-share").onclick = shareBox;
+  for (const role of ["writer", "reader"]) {
+    $(`b-${role}-add`).onclick = () => onAddPeople(role);
+    $(`b-${role}-email`).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); onAddPeople(role); } };
+  }
 
   // Coming back from Google Sheets: show what changed there.
   document.addEventListener("visibilitychange", async () => {
