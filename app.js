@@ -798,10 +798,10 @@ async function saveLocker(e) {
         if (!rows.length) await sheetWrite(sheetId, [HEADER]);
       } else {
         await ensureFolder();
-        // one folder per box: Safe-Deposit-<name>-<year>, holding the sheet + photos
+        // one folder per box: Safe-Deposit-Box-<name>-<year>, holding the sheet + photos
         const yr = new Date().getFullYear();
         const safe = newName.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "_");
-        boxFolderId = await createFileMeta({ name: `Safe-Deposit-${safe}-${yr}`, mimeType: "application/vnd.google-apps.folder", parents: [folderId] });
+        boxFolderId = await createFileMeta({ name: `Safe-Deposit-Box-${safe}-${yr}`, mimeType: "application/vnd.google-apps.folder", parents: [folderId] });
         sheetId = await createFileMeta({ name: newName, mimeType: SHEET_MIME, parents: [boxFolderId] });
         sheetTitleCache.set(sheetId, "Sheet1");
         sheetUrl = sheetEditUrl(sheetId);
