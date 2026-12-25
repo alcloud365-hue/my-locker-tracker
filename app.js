@@ -152,7 +152,7 @@ const boxNumber = (b) => (b.number ? `Safe Box Number ${b.number}` : "");
 // so a deleted box also disappears for the people it was shared with.
 const ACTIVE = "MyLT_Active_", DELETED = "MyLT_Deleted_", FOLDER = "MyLT_Safe-Deposit-Box-", OLD_FOLDER = "Old_MyLT_";
 const FIRST_FOLDER = "Safe-Deposit-Box-";      // folders made before the MyLT_ prefix
-const GROUPS = [["owner", "My Active Safebox", "You have no boxes of your own yet. Add one in Configure."], ["writer", "My Shared Safebox", "Nobody has shared a box with you as an Access user."], ["reader", "My Viewonly Safebox", "Nobody has shared a box with you as a View user."]];
+const GROUPS = [["owner", "My Active Safebox", "You have no boxes of your own yet. Use Add Box to make one."], ["writer", "My Shared Safebox", "Nobody has shared a box with you as an Access user."], ["reader", "My Viewonly Safebox", "Nobody has shared a box with you as a View user."]];
 const roleOf = (b) => (b.shared || !b.folderId ? b.role || "writer" : "owner");
 const canChange = (b) => Boolean(b?.sheetId) && roleOf(b) !== "reader";
 // The address and number travel with the Sheet, so people it is shared with see them too.
@@ -476,7 +476,7 @@ function showView(name, box = "", how = "push") {
   if (how === "push") history.pushState({ view, box, depth: (history.state?.depth || 0) + 1 }, "");
   if (how === "replace") history.replaceState({ view, box, depth: 0 }, "");
   ["home", "configure", "access", "box", "report"].forEach((v) => ($("view-" + v).hidden = v !== name));
-  $("view-title").textContent = { home: "My Locker Tracker", configure: "Configure", access: "Access Box", box, report: "Report" }[name];
+  $("view-title").textContent = { home: "My Locker Tracker", configure: "Create / Edit / Delete", access: "Access Box", box, report: "Report" }[name];
   $("back-btn").hidden = name === "home";
   $("bar-shield").hidden = name !== "home";
   scrollTo(0, 0);
@@ -528,7 +528,7 @@ function renderHome() {
   const out = items.filter((i) => i.status === OUT);
   $("home-summary").innerHTML = state.lockers.length
     ? `<b>${count(items.length - out.length, "valuable")}</b> in ${count(state.lockers.length, "box", "boxes")}, <b>${out.length}</b> checked out.`
-    : "Start by adding your first safe deposit box in Configure.";
+    : "Start by adding your first safe deposit box under Create / Edit / Delete.";
   out.sort((a, b) => b.outsideDate.localeCompare(a.outsideDate));
   $("home-out").hidden = !out.length;
   renderItems($("home-out-list"), out.slice(0, 5), { showBox: true, keepOrder: true, move: true });
@@ -1140,7 +1140,7 @@ function grant(box, p) {
 const changeRole = (box, id, role) => apiFetch(`${permissionsUrl(box)}/${id}?fields=id`, sendJson("PATCH", { role }));
 // Google's own words for what went wrong, for the message to the user.
 const googleSays = (e) => (String(e?.message).match(/"message":\s*"([^"]+)"/) || [])[1] || (navigator.onLine ? "Google did not answer." : "No internet connection.");
-const sharingProblem = (message, failed) => ask("Sharing isn't finished", `${message}\n\n${failed.map((f) => `${f.email}\n${f.why}`).join("\n\n")}\n\nCheck their Gmail address under Users, then open the box in Configure and press Save to try again.`);
+const sharingProblem = (message, failed) => ask("Sharing isn't finished", `${message}\n\n${failed.map((f) => `${f.email}\n${f.why}`).join("\n\n")}\n\nCheck their Gmail address under Users, then open the box under Create / Edit / Delete and press Save to try again.`);
 
 const personName = (email) => state.users.find((u) => sameName(u.email, email))?.name || email;
 const readAccess = async (box) => (await (await apiFetch(`${permissionsUrl(box)}?fields=permissions(id,emailAddress,role,type)`)).json()).permissions;

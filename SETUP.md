@@ -64,9 +64,9 @@ python -m http.server 8000
 
 ## Step 4 — Use it
 - Open your hosted URL, tap **Sign in with Google**, approve the one-time consent.
-- In **Configure ▸ Lockers**, add a locker — the app creates a **Google Sheet** for it in a **"Locker Tracker Data"** folder in *your* Drive (plus one small JSON file that just remembers your lockers + PIN).
+- In **Create / Edit / Delete ▸ Safe Deposit Boxes**, add a locker — the app creates a **Google Sheet** for it in a **"Locker Tracker Data"** folder in *your* Drive (plus one small JSON file that just remembers your lockers + PIN).
 - Set up valuables with **Configure New Valuable**; check them in or out in **Access Box** (dates fill automatically). Edits sync to the Google Sheet, and edits made directly in the Sheet show up in the app.
-- **Share a box:** when adding or editing it in Configure, tap people under **Access users** (can change things) or **View users** (can only look). Save them first under Configure, Users. Anyone who will open the app must also be a **Test user** in Google Cloud.
+- **Share a box:** when adding or editing it under Create / Edit / Delete, tap people under **Access users** (can change things) or **View users** (can only look). Save them first under Create / Edit / Delete, Users. Anyone who will open the app must also be a **Test user** in Google Cloud.
 - **Install to home screen:** phone browser → Share/menu → *Add to Home Screen*.
 
 ## Text-message MFA (free, via Google 2-Step Verification)

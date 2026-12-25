@@ -12,7 +12,7 @@ A phone-friendly web app that lists what is in your safe deposit boxes and what 
 
 ## What it does
 - **Access Box**: open a box, search it, check valuables in or out.
-- **Configure**: users, safe deposit boxes (with address and sharing) and valuables (with photo and notes).
+- **Create / Edit / Delete**: users, safe deposit boxes (with address and sharing) and valuables (with photo and notes).
 - **Report**: print or save an inventory.
 - Edits work both ways. The app re-reads the Sheet and changes one row at a time, so it does not overwrite what someone typed in Google Sheets.
 
