@@ -50,8 +50,13 @@ button { cursor: pointer; }
 .shield { width: 74px; height: auto; margin-bottom: 14px; }
 .gate h1 { font-size: 26px; }
 .lead { margin: 10px 0 0; color: var(--soft); text-wrap: balance; }
-.google-btn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 52px; margin: 26px 0 14px; border: 1px solid #747775; border-radius: 4px; background: #fff; font-weight: 600; }
-.google-btn:hover { background: #f7f7f4; }
+.google-btn { position: relative; display: flex; align-items: center; width: 100%; min-height: 64px; margin: 26px 0 14px; padding: 8px 34px 8px 8px; border: 1px solid var(--brass); border-radius: 6px; background: linear-gradient(160deg, var(--green-lit), var(--green) 60%); box-shadow: 0 0 0 4px #02251a; color: var(--paper); font: 400 19px var(--serif); }
+.google-btn::before, .google-btn::after { content: ""; position: absolute; right: 12px; width: 7px; height: 16px; border-radius: 2px; background: linear-gradient(90deg, #a87e2c, #f3dc97 45%, #b88d38); }
+.google-btn::before { top: 10px; }
+.google-btn::after { bottom: 10px; }
+.google-btn:hover { background: linear-gradient(160deg, #11604a, var(--green-lit) 60%); }
+.g-tile { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--brass); margin-left: 5px; }
+#signin-label { flex: 1; }
 .google-btn:disabled { opacity: .7; cursor: default; }
 .gate .form-error { margin-bottom: 12px; }
 .promise { margin-top: 10px; padding-top: 18px; border-top: 2px solid var(--brass); font-size: 15px; color: var(--soft); text-wrap: pretty; }
@@ -75,6 +80,9 @@ button { cursor: pointer; }
 .view h2 { font-size: 22px; margin: 34px 0 8px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; color: var(--soft); }
 .head-actions { display: flex; gap: 8px; }
+
+.check-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.check-row .btn { min-height: 54px; padding: 0 8px; }
 
 /* ---------- Doors ---------- */
 .doors { display: grid; gap: 6px; padding: 6px; border-radius: 8px; background: #02251a; }

@@ -10,9 +10,9 @@ A phone-friendly web app that lists what is in your safe deposit boxes and what 
 - The 6-digit PIN is a screen lock. It does not encrypt the Sheet; your Google account protects that.
 
 ## What it does
-- **Access Box**: open a box, search it, take items out or put them back.
+- **Access Box**: open a box, search it, check items in or out.
 - **Configure**: users, safe deposit boxes (with address and sharing) and items (with photo and notes).
-- **PDF Report**: print or save an inventory.
+- **Report**: print or save an inventory.
 - Edits work both ways. The app re-reads the Sheet and changes one row at a time, so it does not overwrite what someone typed in Google Sheets.
 
 ## Files

@@ -342,7 +342,7 @@ function showView(name, box = "", how = "push") {
   if (how === "push") history.pushState({ view, box, depth: (history.state?.depth || 0) + 1 }, "");
   if (how === "replace") history.replaceState({ view, box, depth: 0 }, "");
   ["home", "configure", "access", "box", "report"].forEach((v) => ($("view-" + v).hidden = v !== name));
-  $("view-title").textContent = { home: "My Locker Tracker", configure: "Configure", access: "Access Box", box, report: "PDF Report" }[name];
+  $("view-title").textContent = { home: "My Locker Tracker", configure: "Configure", access: "Access Box", box, report: "Report" }[name];
   $("back-btn").hidden = name === "home";
   $("bar-shield").hidden = name !== "home";
   scrollTo(0, 0);
@@ -395,7 +395,7 @@ function renderHome() {
     : "Start by adding your first safe deposit box in Configure.";
   out.sort((a, b) => b.outsideDate.localeCompare(a.outsideDate));
   $("home-out").hidden = !out.length;
-  renderItems($("home-out-list"), out.slice(0, 5), { showBox: true, keepOrder: true });
+  renderItems($("home-out-list"), out.slice(0, 5), { showBox: true, keepOrder: true, move: true });
   $("home-out-more").hidden = out.length <= 5;
   $("home-out-more").textContent = `See all ${out.length}`;
 }
@@ -449,30 +449,31 @@ function renderBox() {
   $("open-sheet").hidden = !box.sheetId;
   $("open-sheet").href = sheetUrl(box.sheetId);
   filterChips("box-status-filter", "boxStatus", statusOptions);
-  renderItems($("box-items"), pickItems({ box: box.name, status: filters.boxStatus, search: $("box-search").value }), {});
+  renderItems($("box-items"), pickItems({ box: box.name, status: filters.boxStatus, search: $("box-search").value }), { move: true });
 }
 function pickItems({ box, status, search = "" }) {
   const words = search.trim().toLowerCase();
   return items.filter((i) => (!box || i.box === box) && (!status || i.status === status) && (!words || `${i.name} ${i.notes}`.toLowerCase().includes(words)));
 }
-function renderItems(el, list, { showBox, keepOrder }) {
+// Checking in and out belongs to Access Box and the home screen, not Configure.
+function renderItems(el, list, { showBox, keepOrder, move }) {
   if (!keepOrder) list = [...list].sort(byName);
   el.innerHTML = list.length ? "" : `<p class="empty">No items here yet.</p>`;
   list.forEach((it) => {
     const div = document.createElement("div");
     div.className = "row";
-    div.innerHTML = `<button type="button" class="row-open">${thumb(it)}<span class="row-text"><b>${esc(it.name)}</b><span>${statusLine(it)}</span>${showBox ? `<span>${esc(it.box)}</span>` : ""}${it.notes ? `<span>${esc(it.notes)}</span>` : ""}</span></button><button type="button" class="btn quiet small">${it.status === OUT ? "Put back" : "Take out"}</button>`;
+    div.innerHTML = `<button type="button" class="row-open">${thumb(it)}<span class="row-text"><b>${esc(it.name)}</b><span>${statusLine(it)}</span>${showBox ? `<span>${esc(it.box)}</span>` : ""}${it.notes ? `<span>${esc(it.notes)}</span>` : ""}</span></button>${move ? `<button type="button" class="btn quiet small">${it.status === OUT ? "Check-in" : "Check-Out"}</button>` : ""}`;
     div.children[0].onclick = () => openItem(it);
-    div.children[1].onclick = () => quickMove(it);
+    if (move) div.children[1].onclick = () => quickMove(it);
     el.append(div);
   });
   fillThumbs(el);
 }
 async function quickMove(it) {
   const take = it.status === IN;
-  const yes = await ask(take ? `Take out ${it.name}?` : `Put back ${it.name}?`, `${it.box}\nThe date will be ${nice(today())}.`, [["yes", take ? "Take it out" : "Put it back"], ["", "Cancel"]]);
+  const yes = await ask(`Check ${take ? "out" : "in"} ${it.name}?`, `${it.box}\nThe date will be ${nice(today())}.`, [["yes", take ? "Check-Out" : "Check-in"], ["", "Cancel"]]);
   if (!yes) return;
-  try { await changeItem(it, moveChanges(take ? "take" : "place")); toast(take ? `${it.name} is marked as taken out.` : `${it.name} is back in the box.`); }
+  try { await changeItem(it, moveChanges(take ? "take" : "place")); toast(`${it.name} is checked ${take ? "out" : "in"}.`); }
   catch (e) { toast(explain(e, "That couldn't be saved. Please try again.")); }
   render();
 }
@@ -522,7 +523,7 @@ async function submitForm(form, work) {
 }
 function openSheet(dialog) {
   formError(dialog.querySelector("form"));
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   dialog.querySelector(".sheet-body").scrollTop = 0;
 }
 const validEmail = (s) => /^\S+@\S+\.\S+$/.test(s);
@@ -548,15 +549,24 @@ function ask(title, body, options = [["ok", "OK"]]) {
 // ============================================================
 //  Add / edit item
 // ============================================================
+// The form has three uses: checking in or out (Access Box), adding a new item, and
+// changing an existing one (Configure). action is place, take, new or modify.
 let draft = null;   // { item, action, box, picked, file, photo }
-function openItem(item, box) {
-  if (!state.lockers.some((b) => b.sheetId)) { toast("Add a safe deposit box first."); return openBox(null); }
+const CHECK = [["place", "Check-in Item"], ["take", "Check-Out Item"]];
+const MANAGE = [["new", "Add New Item"], ["modify", "Modify Existing"]];
+function openItem(item, box, action = item ? "" : "new") {
   const usable = state.lockers.filter((b) => b.sheetId);
+  if (!usable.length) { toast("Add a safe deposit box first."); return openBox(null); }
   const start = item?.box || box || (usable.length === 1 ? usable[0].name : filters.cfgBox || usable[0].name);
-  draft = { item: item || null, action: item ? (item.status === OUT ? "take" : "place") : "new", box: start, picked: null, file: null, photo: item?.photo || "" };
-  $("item-title").textContent = item ? "Edit Item" : "Add Item";
-  $("i-action-label").textContent = item ? "Where is it?" : "What are you doing?";
-  choices("i-action", item ? [["place", "In box"], ["take", "Taken out"]] : [["place", "Placing it in"], ["take", "Taking it out"], ["new", "New Item to list"]], draft.action, (v) => { draft.action = v; draft.picked = null; drawItemForm(); });
+  const checking = CHECK.some(([v]) => v === action);
+  draft = { item: item || null, action, box: start, picked: null, file: null, photo: item?.photo || "" };
+  $("item-title").textContent = checking ? start : item ? "Modify Item" : "Add Item";
+  $("i-action-field").hidden = !action;
+  choices("i-action", checking ? CHECK : MANAGE, action, (v) => {
+    if (draft.item) return openItem(null, draft.box, v);      // from an item back to the list, or to a new one
+    draft.action = v; draft.picked = null; drawItemForm();
+  });
+  $("i-box-field").hidden = checking;
   choices("i-box", usable.map((b) => [b.name, b.name]), draft.box, (v) => { draft.box = v; draft.picked = null; drawItemForm(); });
   $("i-name").value = item?.name || ""; $("i-notes").value = item?.notes || "";
   $("i-search").value = ""; $("i-file").value = ""; $("i-photo-url").value = "";
@@ -567,20 +577,20 @@ function openItem(item, box) {
   openSheet($("item-dialog"));
 }
 function drawItemForm() {
-  const picking = !draft.item && draft.action !== "new";
+  const { item, action } = draft, picking = !item && action !== "new";
   $("i-pick").hidden = !picking; $("i-details").hidden = picking;
-  const moved = !draft.item || draft.action !== (draft.item.status === OUT ? "take" : "place");
-  $("i-date").textContent = moved
-    ? `${draft.action === "take" ? "Taken-out" : "Placed-in"} date: ${nice(today())}`
-    : [draft.item.insideDate && `Placed in ${nice(draft.item.insideDate)}`, draft.item.outsideDate && `Taken out ${nice(draft.item.outsideDate)}`].filter(Boolean).join(". ");
+  $("item-form").querySelector("footer").hidden = picking && action === "modify";   // choosing an item opens it
+  $("i-date").textContent = item
+    ? [item.insideDate && `Placed in ${nice(item.insideDate)}`, item.outsideDate && `Taken out ${nice(item.outsideDate)}`].filter(Boolean).join(". ")
+    : action === "modify" ? "" : `${action === "take" ? "Check-out" : "Check-in"} date: ${nice(today())}`;
   formError($("item-form"));
   if (picking) drawPicker();
 }
 function drawPicker() {
-  const already = draft.action === "take" ? OUT : IN;
+  const already = { take: OUT, place: IN }[draft.action];
   const list = pickItems({ box: draft.box, search: $("i-search").value }).sort((a, b) => (a.status === already) - (b.status === already) || byName(a, b));
   const el = $("i-list");
-  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No item matches that search." : "Nothing is listed in this box yet. Choose New Item to list."}</p>`;
+  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No item matches that search." : "Nothing is listed in this box yet. Add items in Configure."}</p>`;
   list.forEach((it) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "pick";
@@ -592,10 +602,11 @@ function drawPicker() {
   fillThumbs(el);
 }
 async function pickItem(it, already) {
+  if (draft.action === "modify") return openItem(it, it.box, "modify");
   if (it.status === already) {
     const take = already === OUT, date = take ? it.outsideDate : it.insideDate;
-    const go = await ask(take ? "This item was already taken out" : "This item is already placed in",
-      `${it.name}\n${take ? "Last taken out" : "In the box since"}: ${date ? nice(date) : "no date recorded"}`,
+    const go = await ask(`This item is already checked ${take ? "out" : "in"}`,
+      `${it.name}\n${take ? "Checked out" : "In the box since"}: ${date ? nice(date) : "no date recorded"}`,
       [["", "OK"], ["update", "Change the date to today", "quiet"]]);
     if (go !== "update") return;
   }
@@ -610,7 +621,7 @@ function saveItem(e) {
     if (!item && action !== "new") {
       if (!draft.picked) throw friendly("Choose an item from the list.");
       await changeItem(draft.picked, moveChanges(action));
-      return `${draft.picked.name} is marked as ${action === "take" ? "taken out" : "in the box"}.`;
+      return `${draft.picked.name} is checked ${action === "take" ? "out" : "in"}.`;
     }
     const name = $("i-name").value.trim(), notes = $("i-notes").value.trim();
     if (!name) throw friendly("Enter the item name.");
@@ -619,8 +630,7 @@ function saveItem(e) {
     if (draft.file) { draft.photo = await uploadPhoto(draft.file, name, box); draft.file = null; }   // a retry won't upload twice
     const details = { name, notes, photo: draft.photo };
     if (item) {
-      const moved = action !== (item.status === OUT ? "take" : "place");
-      await changeItem(item, { ...details, box: box.name, ...(moved ? moveChanges(action) : {}) });
+      await changeItem(item, { ...details, box: box.name });
       return `${name} is saved.`;
     }
     await appendRows(box.sheetId, [itemToRow({ ...details, ...moveChanges("place") })]);
@@ -911,7 +921,8 @@ function wire() {
   $("add-user-btn").onclick = () => openUser(null);
   $("add-box-btn").onclick = () => openBox(null);
   $("add-item-cfg-btn").onclick = () => openItem(null, filters.cfgBox);
-  $("add-item-box-btn").onclick = () => openItem(null, currentBox);
+  $("check-in-btn").onclick = () => openItem(null, currentBox, "place");
+  $("check-out-btn").onclick = () => openItem(null, currentBox, "take");
   $("import-btn").onclick = () => $("import-file").click();
   $("import-file").onchange = importFile;
   $("print-btn").onclick = printReport;
