@@ -147,23 +147,16 @@ button { cursor: pointer; }
 #boxes-list > div { margin-bottom: 28px; }
 input:read-only, textarea:read-only { background: transparent; border-color: var(--line); }
 
-/* Home: the most used door is the big one. */
-.door.slim { min-height: 78px; padding-top: 12px; padding-bottom: 12px; }
-.door.slim::before, .door.slim::after { height: 18px; }
-.door.slim::before { top: 12px; }
-.door.slim::after { bottom: 12px; }
-.door.slim .plate { width: 38px; height: 38px; margin: 0 4px; }
-.door.slim .hole { width: 23px; height: 23px; }
-.door.slim .door-text b { font-size: clamp(16px, 4.7vw, 19px); white-space: nowrap; }
-.door.slim .door-text > span { font-size: 14px; }
-.door.main { min-height: 224px; gap: 20px; }
-.door.main::before, .door.main::after { height: 44px; width: 10px; }
-.door.main::before { top: 24px; }
-.door.main::after { bottom: 24px; }
-.door.main .plate { width: clamp(64px, 20vw, 78px); height: clamp(64px, 20vw, 78px); }
-.door.main .hole { width: 48px; height: 48px; }
-.door.main .door-text b { font-size: clamp(24px, 7.6vw, 31px); white-space: nowrap; }
-.door.main .door-text > span { font-size: 17px; }
+/* Home: three matching doors; the most used one is taller. */
+.home-doors .door { min-height: 78px; padding-top: 12px; padding-bottom: 12px; }
+.home-doors .door::before, .home-doors .door::after { height: 18px; }
+.home-doors .door::before { top: 12px; }
+.home-doors .door::after { bottom: 12px; }
+.home-doors .door .plate { width: 38px; height: 38px; margin: 0 4px; }
+.home-doors .door .hole { width: 23px; height: 23px; }
+.home-doors .door .door-text b { font-size: clamp(16px, 4.7vw, 19px); white-space: nowrap; }
+.home-doors .door .door-text > span { font-size: 14px; }
+.home-doors .door.main { min-height: 224px; }
 @media (min-width: 720px) {
   .home-doors { grid-template-columns: 1fr; }
   .home-doors .door { flex-direction: row; align-items: center; justify-content: flex-start; }
