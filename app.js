@@ -446,6 +446,19 @@ function renderLockerView() {
 // ============================================================
 //  Shared item rendering
 // ============================================================
+function driveIdFromUrl(u) {
+  const m = u.match(/\/d\/([a-zA-Z0-9_-]{20,})/) || u.match(/[?&]id=([a-zA-Z0-9_-]{20,})/) || u.match(/\/file\/d\/([a-zA-Z0-9_-]{20,})/);
+  return m ? m[1] : "";
+}
+function photoThumbUrl(photo) {
+  if (!photo) return "";
+  if (/drive\.google\.com/i.test(photo) || /^[a-zA-Z0-9_-]{25,}$/.test(photo)) {
+    const id = driveIdFromUrl(photo) || photo;
+    return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w400` : "";
+  }
+  if (/^https?:\/\/.+\.(png|jpe?g|gif|webp|bmp|svg)(\?|#|$)/i.test(photo)) return photo;
+  return ""; // e.g. Google Photos album links can't be embedded directly
+}
 function renderItemsInto(grid, list) {
   grid.innerHTML = "";
   list.sort((a, b) => (a.locker || "").localeCompare(b.locker || "", undefined, { numeric: true }) || a.name.localeCompare(b.name));
@@ -453,12 +466,16 @@ function renderItemsInto(grid, list) {
     const inL = it.status === "In box";
     const dl = inL ? (it.insideDate ? `Placed: ${it.insideDate}` : "") : (it.outsideDate ? `Taken out: ${it.outsideDate}` : "");
     const card = document.createElement("div"); card.className = "item-card"; card.onclick = () => openItemDialog(it.id);
-    const photo = it.photo && /^https?:\/\//i.test(it.photo)
+    const thumbUrl = photoThumbUrl(it.photo);
+    const photoLink = it.photo && /^https?:\/\//i.test(it.photo)
       ? `<a class="item-photo" href="${esc(it.photo)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📷</a>` : "";
+    const thumb = thumbUrl
+      ? `<img src="${esc(thumbUrl)}" alt="" loading="lazy" onerror="this.parentNode.textContent='💍'" />`
+      : "💍";
     card.innerHTML = `
-      <div class="item-thumb">💍</div>
+      <div class="item-thumb">${thumb}</div>
       <div class="item-body">
-        <p class="item-name">${esc(it.name)} ${photo}</p>
+        <p class="item-name">${esc(it.name)} ${photoLink}</p>
         <div class="item-meta"><span>${esc(it.locker || "—")}</span><span class="badge ${inL ? "in" : "out"}">${inL ? "In box" : "Taken out"}</span></div>
         ${dl ? `<div class="item-date">${esc(dl)}</div>` : ""}
       </div>`;
@@ -496,10 +513,16 @@ function openItemDialog(id, defaultLocker) {
   $("f-status").value = it ? (it.status === "Taken out" ? "take" : "place") : "new";
   pendingPhotoFile = null;
   $("f-photo-file").value = "";
-  $("photo-preview").hidden = true; $("photo-preview-img").removeAttribute("src");
+  showDialogPhotoPreview(it ? it.photo : "");
   $("delete-item-btn").hidden = !it;
   updateDateHint();
   $("item-dialog").showModal();
+}
+function showDialogPhotoPreview(photo) {
+  const url = photoThumbUrl(photo);
+  const img = $("photo-preview-img"), box = $("photo-preview");
+  if (url) { img.onerror = () => { box.hidden = true; }; img.src = url; box.hidden = false; }
+  else { box.hidden = true; img.removeAttribute("src"); }
 }
 function updateDateHint() {
   const a = $("f-status").value;
@@ -805,6 +828,7 @@ function wireUi() {
   $("delete-item-btn").onclick = deleteItem;
   $("f-status").onchange = updateDateHint;
   $("f-locker").onchange = () => fillItemNameOptions($("f-locker").value);
+  $("f-photo-link").oninput = () => { if (!pendingPhotoFile) showDialogPhotoPreview($("f-photo-link").value.trim()); };
   $("f-photo-file").onchange = (e) => {
     const f = e.target.files[0]; if (!f) { pendingPhotoFile = null; $("photo-preview").hidden = true; return; }
     pendingPhotoFile = f;

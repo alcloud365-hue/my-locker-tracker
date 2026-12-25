@@ -1,6 +1,6 @@
 // Caches only the app shell so the app opens offline.
 // It never caches Google API calls or the user's data.
-const CACHE = "locker-tracker-v11";
+const CACHE = "locker-tracker-v12";
 const SHELL = [
   "./index.html",
   "./styles.css",
