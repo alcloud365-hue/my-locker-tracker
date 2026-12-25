@@ -103,6 +103,9 @@ button { cursor: pointer; }
   .door { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 190px; }
 }
 
+#archive-btn { margin-top: 32px; }
+#archive { margin-top: 14px; border-top: 1px solid var(--line); }
+#archive .list { margin-left: 14px; border-top: 0; }
 #access-boxes section:first-child h2, #boxes-list > :first-child h2 { margin-top: 0; }
 #boxes-list h2 { font-size: 19px; padding-bottom: 8px; margin-bottom: 0; border-bottom: 1px solid var(--line); }
 #boxes-list > div { margin-bottom: 28px; }

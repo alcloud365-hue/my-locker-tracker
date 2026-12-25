@@ -163,7 +163,7 @@ async function listFiles(q) {
   const files = [];
   let page = "";
   do {
-    const j = await (await apiFetch(`${API}/files?q=${encodeURIComponent(q)}&pageSize=200&fields=nextPageToken,files(id,name,description,ownedByMe,parents,capabilities(canEdit),owners(emailAddress))${page && "&pageToken=" + page}`)).json();
+    const j = await (await apiFetch(`${API}/files?q=${encodeURIComponent(q)}&pageSize=200&fields=nextPageToken,files(id,name,description,modifiedTime,ownedByMe,parents,capabilities(canEdit),owners(emailAddress))${page && "&pageToken=" + page}`)).json();
     files.push(...(j.files || []));
     page = j.nextPageToken || "";
   } while (page);
@@ -434,6 +434,7 @@ function showView(name, box = "", how = "push") {
   $("bar-shield").hidden = name !== "home";
   scrollTo(0, 0);
   render();
+  if (name === "access") closeArchive();
   if (name === "access" && Date.now() - lastFind > 60000 && tokenIsFresh()) findBoxes().then(syncAll).then(render, console.error);
   if (name === "box") syncBox(boxNamed(box)).then(render, (e) => toast(explain(e, "Couldn't refresh this box.")));
 }
@@ -537,6 +538,43 @@ function renderAccess() {
     else section.insertAdjacentHTML("beforeend", `<p class="fine">${canFindShared ? none : "To find boxes shared with you, sign out, sign in again and allow the app to see information about your Google Drive files."}</p>`);
     return section;
   }));
+}
+// Boxes this user deleted. They are kept apart from the live ones, so they never
+// count in totals or reports, and they can only be looked at.
+function closeArchive() {
+  $("archive").hidden = true;
+  $("archive").replaceChildren();
+  $("archive-btn").setAttribute("aria-expanded", false);
+}
+async function toggleArchive() {
+  const el = $("archive");
+  if (!el.hidden) return closeArchive();
+  el.hidden = false;
+  $("archive-btn").setAttribute("aria-expanded", true);
+  el.innerHTML = `<p class="empty">Looking in your Google Drive</p>`;
+  try {
+    const files = (await listFiles(`mimeType='${SHEET_MIME}' and trashed=false and name contains '${DELETED}'`))
+      .filter((f) => f.ownedByMe && f.name.startsWith(DELETED)).sort((x, y) => (y.modifiedTime || "").localeCompare(x.modifiedTime || ""));
+    el.innerHTML = files.length ? "" : `<p class="empty">You have no deleted boxes.</p>`;
+    files.forEach((f) => el.append(...archivedBox(f)));
+  } catch (e) { el.innerHTML = `<p class="form-error">${esc(explain(e, "Couldn't look for deleted boxes. Please try again."))}</p>`; }
+}
+function archivedBox(f) {
+  const b = { name: f.name.slice(DELETED.length), ...readDescription(f.description) };
+  const row = document.createElement("div"), list = document.createElement("div");
+  list.className = "list"; list.hidden = true;
+  fillRows(row, [{ title: b.name, lines: [b.address, boxNumber(b), f.modifiedTime && `Last changed ${nice(f.modifiedTime.slice(0, 10))}`], open: async () => {
+    list.hidden = !list.hidden;
+    if (list.hidden || list.dataset.read) return;
+    list.innerHTML = `<p class="empty">Opening</p>`;
+    try {
+      const old = (await readRows(f.id)).map((r, i) => (i === 0 && isHeader(r) ? null : rowToItem(r, b.name, i))).filter(Boolean);
+      old.forEach((it) => (it.archived = true));
+      renderItems(list, old, {});
+      list.dataset.read = "yes";
+    } catch (e) { list.innerHTML = `<p class="form-error">${esc(explain(e, "Couldn't open this box. Please try again."))}</p>`; }
+  } }], "");
+  return [row, list];
 }
 function door(title, lines, onclick) {
   const b = document.createElement("button");
@@ -681,8 +719,8 @@ let draft = null;   // { item, action, box, picked, file, photo }
 const CHECK = [["place", "Check-in Valuable"], ["take", "Check-Out Valuable"]];
 const MANAGE = [["new", "Add New Valuable"], ["modify", "Modify Existing"]];
 function openItem(item, box, action = item ? "" : "new") {
-  const readOnly = Boolean(item) && !canChange(boxNamed(item.box));
-  const usable = readOnly ? [boxNamed(item.box)] : state.lockers.filter(canChange);
+  const readOnly = Boolean(item) && (item.archived || !canChange(boxNamed(item.box)));
+  const usable = readOnly ? [{ name: item.box }] : state.lockers.filter(canChange);
   if (!usable.length) { toast("Add a safe deposit box first."); return openBox(null); }
   const start = item?.box || (usable.some((b) => b.name === box) && box) || (usable.length === 1 ? usable[0].name : (usable.some((b) => b.name === filters.cfgBox) && filters.cfgBox) || usable[0].name);
   const checking = CHECK.some(([v]) => v === action);
@@ -940,7 +978,7 @@ async function linkSheet(link) {
 async function deleteBox() {
   const { name, sheetId, folderId: boxFolder } = editBox;
   const body = boxFolder
-    ? "Nothing is erased. In your Google Drive the folder is marked Old_MyLT_ and the Sheet MyLT_Deleted_.\nPeople you shared it with can still open that folder."
+    ? "Nothing is erased. You can still see it under Archived / Deleted / Old Boxes. In your Google Drive the folder is marked Old_MyLT_ and the Sheet MyLT_Deleted_.\nPeople you shared it with can still open that folder."
     : "It leaves your app only. The owner's folder and Sheet are not changed.";
   if (!await ask(`Delete ${name}?`, body, [["yes", "Delete box", "warn"], ["", "Keep it", "quiet"]])) return;
   submitForm($("box-form"), async () => {
@@ -1114,6 +1152,7 @@ function wire() {
   $("report-by-year").onclick = () => chooseReport($("report-year").value);
   $("report-year").onchange = (e) => chooseReport(e.target.value);
   $("print-btn").onclick = printReport;
+  $("archive-btn").onclick = toggleArchive;
 
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   $("item-form").onsubmit = saveItem;

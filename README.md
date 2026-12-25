@@ -5,7 +5,7 @@ A phone-friendly web app that lists what is in your safe deposit boxes and what 
 ## Where the data lives
 - Everything is kept in **your own Google Drive**, in a folder called **Locker Tracker Data**. There is no server of ours: the app is plain HTML, CSS and JavaScript that talks to Google from your browser.
 - Each box gets its own folder, `Safe-Deposit-Box-<name>-<year>`, holding one Google Sheet (`MyLT_Active_<name>`) and that box's photos. Access users get that folder as Editor, View users as Viewer.
-- Deleting a box erases nothing: the Sheet becomes `MyLT_Deleted_<name>` and the folder gets the prefix `Old_MyLT_`.
+- Deleting a box erases nothing: the Sheet becomes `MyLT_Deleted_<name>` and the folder gets the prefix `Old_MyLT_`. Deleted boxes can be viewed from a button in Access Box.
 - A small file, `locker-tracker-data.json`, remembers your boxes, users and PIN (stored as a salted hash).
 - Google permissions requested: `drive.file` (files the app creates), `spreadsheets`, and `drive.metadata.readonly`, used only to find boxes under Shared with me. It exposes file names and details, not contents, and the app works without it. Google words `spreadsheets` broadly, as access to your Google Sheets. The app only opens the Sheets you add as boxes.
 - The 6-digit PIN is a screen lock. It does not encrypt the Sheet; your Google account protects that.
