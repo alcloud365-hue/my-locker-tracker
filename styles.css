@@ -80,7 +80,9 @@ button { cursor: pointer; }
 .summary b { color: var(--ink); }
 .view h2 { font-size: 22px; margin: 34px 0 8px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; color: var(--soft); }
-.head-actions { display: flex; gap: 8px; }
+.head p { white-space: nowrap; }
+.head-actions { display: flex; gap: 6px; }
+.head-actions .btn { padding: 0 11px; }
 
 .check-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .check-row .btn { min-height: 54px; padding: 0 8px; }

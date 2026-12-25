@@ -65,7 +65,7 @@ python -m http.server 8000
 ## Step 4 — Use it
 - Open your hosted URL, tap **Sign in with Google**, approve the one-time consent.
 - In **Configure ▸ Lockers**, add a locker — the app creates a **Google Sheet** for it in a **"Locker Tracker Data"** folder in *your* Drive (plus one small JSON file that just remembers your lockers + PIN).
-- Open a locker to add items, toggle **In locker / Taken out** (dates fill automatically). Edits sync to the Google Sheet, and edits made directly in the Sheet show up in the app.
+- Add valuables in **Configure**; check them in or out in **Access Box** (dates fill automatically). Edits sync to the Google Sheet, and edits made directly in the Sheet show up in the app.
 - **Share a locker:** open it in Configure ▸ Lockers → enter a family member's Gmail → **Share**. That shares just that locker's Sheet with them.
 - **Install to home screen:** phone browser → Share/menu → *Add to Home Screen*.
 

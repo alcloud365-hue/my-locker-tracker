@@ -75,8 +75,8 @@
     <main id="view-home" class="view">
       <p id="home-summary" class="summary"></p>
       <div class="doors">
-        <button type="button" class="door" data-go="access"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>Access Box</b><span>Check items in or out</span></span></button>
-        <button type="button" class="door" data-go="configure"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>Configure</b><span>Users, safe deposit boxes and items</span></span></button>
+        <button type="button" class="door" data-go="access"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>Access Box</b><span>Check valuables in or out</span></span></button>
+        <button type="button" class="door" data-go="configure"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>Configure</b><span>Users, safe deposit boxes and valuables</span></span></button>
         <button type="button" class="door" data-go="report"><span class="plate"><svg class="hole"><use href="#i-keyhole" /></svg></span><span class="door-text"><b>Report</b><span>Print or save your inventory</span></span></button>
       </div>
       <section id="home-out" hidden>
@@ -90,7 +90,7 @@
       <div class="tabs" role="tablist">
         <button type="button" role="tab" class="tab" data-tab="users">Users</button>
         <button type="button" role="tab" class="tab" data-tab="boxes">Safe Deposit Boxes</button>
-        <button type="button" role="tab" class="tab" data-tab="items">Items</button>
+        <button type="button" role="tab" class="tab" data-tab="items">Valuables</button>
       </div>
 
       <div id="tab-users">
@@ -104,8 +104,8 @@
       </div>
 
       <div id="tab-items" hidden>
-        <div class="head"><p id="items-count"></p><span class="head-actions"><button id="import-btn" type="button" class="btn quiet">Import</button><button id="add-item-cfg-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add Item</button></span></div>
-        <input id="cfg-search" type="search" class="search" placeholder="Search items" aria-label="Search items" />
+        <div class="head"><p id="items-count"></p><span class="head-actions"><button id="import-btn" type="button" class="btn quiet">Import</button><button id="add-item-cfg-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add Valuable</button></span></div>
+        <input id="cfg-search" type="search" class="search" placeholder="Search valuables" aria-label="Search valuables" />
         <div id="cfg-box-filter" class="chips" aria-label="Safe deposit box"></div>
         <div id="cfg-status-filter" class="chips" aria-label="Status"></div>
         <div id="cfg-items" class="list"></div>
@@ -119,11 +119,10 @@
 
     <main id="view-box" class="view" hidden>
       <p id="box-address" class="summary"></p>
-      <div class="check-row"><button id="check-in-btn" type="button" class="btn">Check-in Item</button><button id="check-out-btn" type="button" class="btn">Check-Out Item</button></div>
+      <div class="check-row"><button id="check-in-btn" type="button" class="btn">Check-in Valuable</button><button id="check-out-btn" type="button" class="btn">Check-Out Valuable</button></div>
       <input id="box-search" type="search" class="search" placeholder="Search this box" aria-label="Search this box" />
       <div id="box-status-filter" class="chips" aria-label="Status"></div>
       <div id="box-items" class="list"></div>
-      <a id="open-sheet" class="text-btn" target="_blank" rel="noopener">Open the Google Sheet</a>
     </main>
 
     <main id="view-report" class="view" hidden>
@@ -144,15 +143,15 @@
         <fieldset id="i-action-field"><legend>What are you doing?</legend><div id="i-action" class="segment"></div></fieldset>
         <fieldset id="i-box-field"><legend>Safe Deposit Box</legend><div id="i-box" class="chips"></div></fieldset>
 
-        <fieldset id="i-pick"><legend>Which item?</legend>
-          <input id="i-search" type="search" class="search" placeholder="Search items in this box" aria-label="Search items in this box" />
+        <fieldset id="i-pick"><legend>Which valuable?</legend>
+          <input id="i-search" type="search" class="search" placeholder="Search valuables in this box" aria-label="Search valuables in this box" />
           <div id="i-list" class="picker"></div>
         </fieldset>
 
         <div id="i-details">
-          <label class="field"><span>Item name</span><input id="i-name" type="text" autocomplete="off" placeholder="Gold earring set" /></label>
+          <label class="field"><span>Name of the valuable</span><input id="i-name" type="text" autocomplete="off" placeholder="Gold earring set" /></label>
           <fieldset><legend>Photo</legend>
-            <div id="i-preview" class="preview" hidden><img id="i-preview-img" alt="Photo of the item" /></div>
+            <div id="i-preview" class="preview" hidden><img id="i-preview-img" alt="Photo of the valuable" /></div>
             <div class="photo-row">
               <button type="button" id="photo-local"><svg class="ico"><use href="#i-image" /></svg>Local Image</button>
               <button type="button" id="photo-camera"><svg class="ico"><use href="#i-camera" /></svg>Take a Photo</button>
@@ -165,7 +164,7 @@
           <label class="field"><span>Notes <i>optional</i></span><textarea id="i-notes" rows="2" placeholder="Karat, weight, appraisal"></textarea></label>
         </div>
         <p id="i-date" class="fine"></p>
-        <button type="button" id="i-delete" class="text-btn danger">Delete this item</button>
+        <button type="button" id="i-delete" class="text-btn danger">Delete this valuable</button>
       </div>
       <footer><p class="form-error" role="alert" hidden></p><button type="submit" class="btn wide">Save</button></footer>
     </form>
@@ -207,7 +206,6 @@
             <div class="share-line"><div id="b-role" class="segment"></div><button type="button" id="b-share" class="btn quiet">Share</button></div>
             <div id="b-shared" class="shared"></div>
           </fieldset>
-          <a id="b-open" class="text-btn" target="_blank" rel="noopener">Open the Google Sheet</a>
         </div>
         <button type="button" id="b-delete" class="text-btn danger">Remove this box</button>
       </div>

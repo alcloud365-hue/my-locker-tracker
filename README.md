@@ -1,6 +1,6 @@
 # My Locker Tracker
 
-A phone-friendly web app that lists what is in your safe deposit boxes and what you have taken out.
+A phone-friendly web app that lists what is in your safe deposit boxes and what is checked out.
 
 ## Where the data lives
 - Everything is kept in **your own Google Drive**, in a folder called **Locker Tracker Data**. There is no server of ours: the app is plain HTML, CSS and JavaScript that talks to Google from your browser.
@@ -10,8 +10,8 @@ A phone-friendly web app that lists what is in your safe deposit boxes and what 
 - The 6-digit PIN is a screen lock. It does not encrypt the Sheet; your Google account protects that.
 
 ## What it does
-- **Access Box**: open a box, search it, check items in or out.
-- **Configure**: users, safe deposit boxes (with address and sharing) and items (with photo and notes).
+- **Access Box**: open a box, search it, check valuables in or out.
+- **Configure**: users, safe deposit boxes (with address and sharing) and valuables (with photo and notes).
 - **Report**: print or save an inventory.
 - Edits work both ways. The app re-reads the Sheet and changes one row at a time, so it does not overwrite what someone typed in Google Sheets.
 

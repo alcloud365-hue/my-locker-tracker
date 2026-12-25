@@ -21,9 +21,10 @@ const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const SHEET_MIME = "application/vnd.google-apps.spreadsheet";
-const HEADER = ["Item", "Status", "Inside Date", "Outside Date", "Notes", "Photo"];
-const IN = "In box", OUT = "Taken out", ALL = "";   // as stored in the Sheet
-const LABEL = { [IN]: "In Safe", [OUT]: "Checked-Out" };   // as shown on screen
+const HEADER = ["Valuable", "Status", "Inside Date", "Outside Date", "Notes", "Photo"];
+const IN = "In Safe", OUT = "Checked-Out", ALL = "";
+// Sheets and import files from earlier versions say "Taken out".
+const readStatus = (s) => (/^(taken|checked)[ -]?out$/i.test(String(s ?? "").trim()) ? OUT : IN);
 
 const $ = (id) => document.getElementById(id);
 const icon = (name) => `<svg class="ico" aria-hidden="true"><use href="#i-${name}" /></svg>`;
@@ -137,7 +138,6 @@ async function changeRegistry(change) {
 }
 const boxNamed = (name) => state.lockers.find((l) => l.name === name);
 const boxNumber = (b) => (b.number ? `Safe Box Number ${b.number}` : "");
-const sheetUrl = (id) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 
 // ============================================================
 //  Sheets, one row at a time
@@ -162,12 +162,12 @@ async function removeRow(sheetId, index) {
   await apiFetch(`${SHEETS}/${sheetId}:batchUpdate`, sendJson("POST", { requests: [{ deleteDimension: { range: { sheetId: tab.sheetId, dimension: "ROWS", startIndex: index, endIndex: index + 1 } } }] }));
 }
 
-const isHeader = (row) => String(row?.[0] || "").trim().toLowerCase() === "item";
+const isHeader = (row) => /^(item|valuable)$/i.test(String(row?.[0] || "").trim());
 const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 function rowToItem(row, box, index) {
   const cell = (i) => String(row[i] ?? "").trim();
   if (!cell(0)) return null;
-  return { id: `${box}|${index}`, box, row: index, name: cell(0), status: /^(taken|checked)[ -]?out$/i.test(cell(1)) ? OUT : IN, insideDate: cell(2), outsideDate: cell(3), notes: cell(4), photo: cell(5) };
+  return { id: `${box}|${index}`, box, row: index, name: cell(0), status: readStatus(cell(1)), insideDate: cell(2), outsideDate: cell(3), notes: cell(4), photo: cell(5) };
 }
 const itemToRow = (it) => [it.name, it.status, it.insideDate || "", it.outsideDate || "", it.notes || "", it.photo || ""];
 
@@ -378,7 +378,7 @@ function choices(id, options, value, onPick) {
   }));
 }
 const filterChips = (id, key, options) => choices(id, options, filters[key], (v) => { filters[key] = v; render(); });
-const statusOptions = [[ALL, "All items"], [IN, LABEL[IN]], [OUT, LABEL[OUT]]];
+const statusOptions = [[ALL, "All"], [IN, IN], [OUT, OUT]];
 const boxOptions = () => [[ALL, "All boxes"], ...state.lockers.map((b) => [b.name, b.name])];
 
 // ============================================================
@@ -387,13 +387,13 @@ const boxOptions = () => [[ALL, "All boxes"], ...state.lockers.map((b) => [b.nam
 const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
 const statusLine = (it) => it.status === OUT
-  ? `<span class="is-out">${LABEL[OUT]}${it.outsideDate ? " " + esc(nice(it.outsideDate)) : ""}</span>`
-  : `${LABEL[IN]}${it.insideDate ? " since " + esc(nice(it.insideDate)) : ""}`;
+  ? `<span class="is-out">${OUT}${it.outsideDate ? " " + esc(nice(it.outsideDate)) : ""}</span>`
+  : `${IN}${it.insideDate ? " since " + esc(nice(it.insideDate)) : ""}`;
 
 function renderHome() {
   const out = items.filter((i) => i.status === OUT);
   $("home-summary").innerHTML = state.lockers.length
-    ? `<b>${count(items.length - out.length, "item")}</b> in ${count(state.lockers.length, "box", "boxes")}, <b>${out.length}</b> checked out.`
+    ? `<b>${count(items.length - out.length, "valuable")}</b> in ${count(state.lockers.length, "box", "boxes")}, <b>${out.length}</b> checked out.`
     : "Start by adding your first safe deposit box in Configure.";
   out.sort((a, b) => b.outsideDate.localeCompare(a.outsideDate));
   $("home-out").hidden = !out.length;
@@ -410,13 +410,13 @@ function renderConfigure() {
     "Add the family members you share boxes with.");
 
   $("boxes-count").textContent = count(state.lockers.length, "box", "boxes");
-  fillRows($("boxes-list"), state.lockers.map((b) => ({ title: b.name, lines: [b.address, boxNumber(b) || "Safe Box Number missing. Tap to add it.", b.sheetId ? count(items.filter((i) => i.box === b.name).length, "item") : "No Google Sheet yet"], open: () => openBox(b) })),
+  fillRows($("boxes-list"), state.lockers.map((b) => ({ title: b.name, lines: [b.address, boxNumber(b) || "Safe Box Number missing. Tap to add it.", b.sheetId ? count(items.filter((i) => i.box === b.name).length, "valuable") : "No Google Sheet yet"], open: () => openBox(b) })),
     "Add a box to get started. The app makes a folder and a Google Sheet for it in your Drive.");
 
   filterChips("cfg-box-filter", "cfgBox", state.lockers.length > 1 ? boxOptions() : []);
   filterChips("cfg-status-filter", "cfgStatus", statusOptions);
   const list = pickItems({ box: filters.cfgBox, status: filters.cfgStatus, search: $("cfg-search").value });
-  $("items-count").textContent = count(list.length, "item");
+  $("items-count").textContent = count(list.length, "valuable");
   renderItems($("cfg-items"), list, { showBox: state.lockers.length > 1 });
 }
 function fillRows(el, rows, emptyText) {
@@ -448,8 +448,6 @@ function renderBox() {
   const box = boxNamed(currentBox);
   if (!box) return showView("access", "", "replace");
   $("box-address").textContent = [box.address, boxNumber(box)].filter(Boolean).join("\n");
-  $("open-sheet").hidden = !box.sheetId;
-  $("open-sheet").href = sheetUrl(box.sheetId);
   filterChips("box-status-filter", "boxStatus", statusOptions);
   renderItems($("box-items"), pickItems({ box: box.name, status: filters.boxStatus, search: $("box-search").value }), { move: true });
 }
@@ -460,7 +458,7 @@ function pickItems({ box, status, search = "" }) {
 // Checking in and out belongs to Access Box and the home screen, not Configure.
 function renderItems(el, list, { showBox, keepOrder, move }) {
   if (!keepOrder) list = [...list].sort(byName);
-  el.innerHTML = list.length ? "" : `<p class="empty">No items here yet.</p>`;
+  el.innerHTML = list.length ? "" : `<p class="empty">No valuables here yet.</p>`;
   list.forEach((it) => {
     const div = document.createElement("div");
     div.className = "row";
@@ -487,11 +485,11 @@ function renderReport() {
     const list = pickItems({ box: b.name, status: filters.reportStatus }).sort(byName);
     total += list.length;
     if (!list.length) return "";
-    return `<h3>${esc(b.name)}</h3><p class="fine">${[b.address, boxNumber(b)].filter(Boolean).map((l) => esc(l) + ". ").join("")}${count(list.length, "item")}.</p>
-      <table><thead><tr><th>Item</th><th>Status</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
-      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}">${LABEL[i.status]}</td><td class="nowrap" data-l="Date in">${esc(nice(i.insideDate))}</td><td class="nowrap" data-l="Date out">${esc(nice(i.outsideDate))}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
+    return `<h3>${esc(b.name)}</h3><p class="fine">${[b.address, boxNumber(b)].filter(Boolean).map((l) => esc(l) + ". ").join("")}${count(list.length, "valuable")}.</p>
+      <table><thead><tr><th>Valuable</th><th>Status</th><th>Date in</th><th>Date out</th><th>Notes</th></tr></thead><tbody>${list.map((i) =>
+      `<tr><td>${esc(i.name)}</td><td class="nowrap${i.status === OUT ? " is-out" : ""}">${i.status}</td><td class="nowrap" data-l="Date in">${esc(nice(i.insideDate))}</td><td class="nowrap" data-l="Date out">${esc(nice(i.outsideDate))}</td><td>${esc(i.notes)}</td></tr>`).join("")}</tbody></table>`;
   });
-  $("report-output").innerHTML = `<h2>Safe Deposit Box Inventory</h2><p class="fine">${esc(nice(today()))}. ${count(total, "item")}${filters.reportStatus ? ", " + LABEL[filters.reportStatus].toLowerCase() : ""}.</p>${parts.join("") || `<p class="empty">No items match.</p>`}`;
+  $("report-output").innerHTML = `<h2>Safe Deposit Box Inventory</h2><p class="fine">${esc(nice(today()))}. ${count(total, "valuable")}${filters.reportStatus ? ", " + filters.reportStatus.toLowerCase() : ""}.</p>${parts.join("") || `<p class="empty">No items match.</p>`}`;
 }
 function printReport() {
   const title = document.title;
@@ -554,15 +552,15 @@ function ask(title, body, options = [["ok", "OK"]]) {
 // The form has three uses: checking in or out (Access Box), adding a new item, and
 // changing an existing one (Configure). action is place, take, new or modify.
 let draft = null;   // { item, action, box, picked, file, photo }
-const CHECK = [["place", "Check-in Item"], ["take", "Check-Out Item"]];
-const MANAGE = [["new", "Add New Item"], ["modify", "Modify Existing"]];
+const CHECK = [["place", "Check-in Valuable"], ["take", "Check-Out Valuable"]];
+const MANAGE = [["new", "Add New Valuable"], ["modify", "Modify Existing"]];
 function openItem(item, box, action = item ? "" : "new") {
   const usable = state.lockers.filter((b) => b.sheetId);
   if (!usable.length) { toast("Add a safe deposit box first."); return openBox(null); }
   const start = item?.box || box || (usable.length === 1 ? usable[0].name : filters.cfgBox || usable[0].name);
   const checking = CHECK.some(([v]) => v === action);
   draft = { item: item || null, action, box: start, picked: null, file: null, photo: item?.photo || "" };
-  $("item-title").textContent = checking ? start : item ? "Modify Item" : "Add Item";
+  $("item-title").textContent = checking ? start : item ? "Modify Valuable" : "Add Valuable";
   $("i-action-field").hidden = !action;
   choices("i-action", checking ? CHECK : MANAGE, action, (v) => {
     if (draft.item) return openItem(null, draft.box, v);      // from an item back to the list, or to a new one
@@ -592,7 +590,7 @@ function drawPicker() {
   const already = { take: OUT, place: IN }[draft.action];
   const list = pickItems({ box: draft.box, search: $("i-search").value }).sort((a, b) => (a.status === already) - (b.status === already) || byName(a, b));
   const el = $("i-list");
-  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No item matches that search." : "Nothing is listed in this box yet. Add items in Configure."}</p>`;
+  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No valuable matches that search." : "Nothing is listed in this box yet. Add valuables in Configure."}</p>`;
   list.forEach((it) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "pick";
@@ -607,7 +605,7 @@ async function pickItem(it, already) {
   if (draft.action === "modify") return openItem(it, it.box, "modify");
   if (it.status === already) {
     const take = already === OUT, date = take ? it.outsideDate : it.insideDate;
-    const go = await ask(`This item is already checked ${take ? "out" : "in"}`,
+    const go = await ask(`This valuable is already checked ${take ? "out" : "in"}`,
       `${it.name}\n${take ? "Checked out" : "In safe since"}: ${date ? nice(date) : "no date recorded"}`,
       [["", "OK"], ["update", "Change the date to today", "quiet"]]);
     if (go !== "update") return;
@@ -621,12 +619,12 @@ function saveItem(e) {
   submitForm($("item-form"), async () => {
     const box = boxNamed(draft.box), { item, action } = draft;
     if (!item && action !== "new") {
-      if (!draft.picked) throw friendly("Choose an item from the list.");
+      if (!draft.picked) throw friendly("Choose a valuable from the list.");
       await changeItem(draft.picked, moveChanges(action));
       return `${draft.picked.name} is checked ${action === "take" ? "out" : "in"}.`;
     }
     const name = $("i-name").value.trim(), notes = $("i-notes").value.trim();
-    if (!name) throw friendly("Enter the item name.");
+    if (!name) throw friendly("Enter the name of the valuable.");
     const others = (await syncBox(box)).filter((i) => !(item && item.box === box.name && sameName(i.name, item.name)));
     if (others.some((i) => sameName(i.name, name))) throw friendly(`"${name}" is already listed in ${box.name}.`);
     if (draft.file) { draft.photo = await uploadPhoto(draft.file, name, box); draft.file = null; }   // a retry won't upload twice
@@ -642,7 +640,7 @@ function saveItem(e) {
 }
 async function deleteItem() {
   const it = draft.item;
-  if (!await ask(`Delete ${it.name}?`, "This removes its row from the Google Sheet. Its photo stays in your Drive folder.", [["yes", "Delete item", "warn"], ["", "Keep it", "quiet"]])) return;
+  if (!await ask(`Delete ${it.name}?`, "This removes its row from the Google Sheet. Its photo stays in your Drive folder.", [["yes", "Delete valuable", "warn"], ["", "Keep it", "quiet"]])) return;
   submitForm($("item-form"), async () => {
     const now = await freshItem(it), box = boxNamed(it.box);
     await removeRow(box.sheetId, now.row);
@@ -745,7 +743,6 @@ function openBox(b) {
   choices("b-source", [["new", "Create New Content"], ["link", "Existing Content Folder Link"]], boxSource, (v) => { boxSource = v; drawSource(); });
   drawSource();
   if (b?.sheetId) {
-    $("b-open").href = sheetUrl(b.sheetId);
     drawRole();
     choices("b-people", state.users.map((u) => [u.email, u.name]), "", (email) => {
       $("b-email").value = email;
@@ -761,7 +758,7 @@ function drawSource() {
   $("b-link-field").hidden = boxSource !== "link";
   $("b-source-note").textContent = boxSource === "link"
     ? "For a box someone shared with you. Open their folder in Google Drive, open the Sheet inside it, and paste that link."
-    : "Makes a new folder in your Google Drive with a Sheet for the items. Photos go in the same folder.";
+    : "Makes a new folder in your Google Drive with a Sheet for the valuables. Photos go in the same folder.";
 }
 function saveBox(e) {
   e.preventDefault();
@@ -785,7 +782,7 @@ function saveBox(e) {
     }
 
     const box = boxSource === "link" ? await linkSheet($("b-link").value.trim()) : await createBoxFolder(name);
-    await changeRegistry(() => state.lockers.push({ ...box, name, address, number, sheetUrl: sheetUrl(box.sheetId) }));
+    await changeRegistry(() => state.lockers.push({ ...box, name, address, number }));
     await syncBox(boxNamed(name));
     return `${name} is ready.`;
   });
@@ -864,10 +861,10 @@ async function importFile(e) {
   let list;
   try { const j = JSON.parse(await file.text()); list = (Array.isArray(j) ? j : j.items || []).filter((r) => String(r?.name || "").trim()); }
   catch { return toast("That file isn't a list this app can read."); }
-  if (!list.length) return toast("There are no items in that file.");
+  if (!list.length) return toast("There are no valuables in that file.");
   const boxes = state.lockers.filter((b) => b.sheetId);
   if (!boxes.length) { toast("Add a safe deposit box first, then import."); return openBox(null); }
-  const name = await ask(`Import ${count(list.length, "item")}`, "Which box do they belong in? Items already listed there are skipped.", [...boxes.map((b) => [b.name, b.name]), ["", "Cancel", "quiet"]]);
+  const name = await ask(`Import ${count(list.length, "valuable")}`, "Which box do they belong in? Any already listed there are skipped.", [...boxes.map((b) => [b.name, b.name]), ["", "Cancel", "quiet"]]);
   if (!name) return;
   try {
     const box = boxNamed(name), seen = new Set((await syncBox(box)).map((i) => i.name.toLowerCase()));
@@ -876,11 +873,11 @@ async function importFile(e) {
       const key = String(r.name).trim().toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      rows.push(itemToRow({ ...r, name: String(r.name).trim(), status: r.status === OUT ? OUT : IN }));
+      rows.push(itemToRow({ ...r, name: String(r.name).trim(), status: readStatus(r.status) }));
     }
     if (rows.length) await appendRows(box.sheetId, rows);
     await syncBox(box);
-    toast(`${count(rows.length, "item")} imported, ${list.length - rows.length} skipped.`);
+    toast(`${count(rows.length, "valuable")} imported, ${list.length - rows.length} skipped.`);
   } catch (err) { toast(explain(err, "The import didn't finish. Please try again.")); }
   render();
 }
