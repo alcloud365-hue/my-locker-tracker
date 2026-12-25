@@ -226,13 +226,13 @@
       <label class="field"><span>Bank / branch address</span><input type="text" id="l-address" required placeholder="e.g. Truist Bank, 123 Main St, Charlotte NC" /></label>
 
       <div id="l-create-opts" class="field">
-        <span>Data sheet</span>
+        <span>Content</span>
         <div class="status-toggle">
-          <label><input type="radio" name="l-source" value="new" checked /> <span class="pill in">Create a new Google Sheet</span></label>
-          <label><input type="radio" name="l-source" value="link" /> <span class="pill out">Link one by URL</span></label>
+          <label><input type="radio" name="l-source" value="new" checked /> <span class="pill in">Create New Content</span></label>
+          <label><input type="radio" name="l-source" value="link" /> <span class="pill out">Existing Content Folder Link</span></label>
         </div>
-        <input type="url" id="l-url" placeholder="Paste the Google Sheet URL" hidden />
-        <small class="hint">"Create" makes a new Sheet in your Drive. "Link" uses an existing Sheet someone shared with you (paste its URL).</small>
+        <input type="url" id="l-url" placeholder="Paste the shared Sheet link" hidden />
+        <small class="hint">"Create New Content" makes a new folder + Sheet in your Drive. "Existing Content Folder Link" uses one shared with you — paste its Sheet link.</small>
       </div>
 
       <div id="l-manage" hidden>
