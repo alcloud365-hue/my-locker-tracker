@@ -975,8 +975,8 @@ function saveBox(e) {
     await changeRegistry(() => state.lockers.push({ ...box, name, address, number, ...(toShare.length && { toShare }) }));
     await syncBox(boxNamed(name));
     if (!toShare.length) return `${name} is ready.`;
-    setTimeout(shareWaiting, SHARE_DELAY, box.sheetId, 1);
-    return `${name} is ready. It will be shared with ${count(toShare.length, "person", "people")} in about ${SHARE_DELAY / 1000} seconds. You can keep using the app.`;
+    const { done, failed } = await shareWaiting(box.sheetId, 1);
+    return `${name} is ready${done.length ? ` and shared with ${done.map(personName).join(", ")}` : ""}.${failed.length ? ` Still trying to share with ${failed.map((f) => personName(f.email)).join(", ")}.` : ""}`;
   });
 }
 async function renameInDrive(id, newName) {
@@ -1049,6 +1049,7 @@ async function startPeople(b) {
   }
 }
 function drawPeople() {
+  $("b-invite").hidden = !editBox?.folderId || !people.some((p) => p.id);
   const nameOf = (email) => state.users.find((u) => sameName(u.email, email))?.name;
   // Everyone who can still be added: saved users, plus anyone just removed here.
   const free = [...state.users, ...dropped.filter((p) => !nameOf(p.email))]
@@ -1065,11 +1066,18 @@ function drawPeople() {
     $(`b-${role}-list`).replaceChildren(...people.filter((p) => p.role === role).map((p) => {
       const row = document.createElement("div"), name = nameOf(p.email);
       row.className = "row";
-      row.innerHTML = `<span class="row-text"><b>${esc(name || p.email)}</b>${name ? `<span>${esc(p.email)}</span>` : ""}</span><button type="button" class="icon-btn" aria-label="Remove ${esc(name || p.email)}">${icon("close")}</button>`;
+      row.innerHTML = `<span class="row-text"><b>${esc(name || p.email)}</b>${name ? `<span>${esc(p.email)}</span>` : ""}<span class="${p.id ? "has-access" : ""}">${p.id ? "Has access, confirmed by Google Drive" : "Gets access when you press Save"}</span></span><button type="button" class="icon-btn" aria-label="Remove ${esc(name || p.email)}">${icon("close")}</button>`;
       row.lastChild.onclick = () => { people = people.filter((x) => x !== p); if (p.id) dropped.push(p); drawPeople(); };
       return row;
     }));
   }
+}
+// For someone who can't find the folder: opening its link puts it in their Drive.
+async function sendLink() {
+  const text = `I shared my safe deposit box "${editBox.name}" with you.\nFolder: https://drive.google.com/drive/folders/${editBox.folderId}\nApp: ${location.origin}${location.pathname}\nUse the Gmail address I shared it with.`;
+  if (navigator.share) return navigator.share({ title: editBox.name, text }).catch(() => {});      // closed without choosing
+  try { await navigator.clipboard.writeText(text); toast("The message is copied. Paste it into WhatsApp, a text or an email."); }
+  catch { ask("Send them this", text); }
 }
 function putPerson(email, role) {
   const back = dropped.find((p) => sameName(p.email, email));      // removed a moment ago, then added again
@@ -1087,39 +1095,50 @@ const changeRole = (box, id, role) => apiFetch(`${permissionsUrl(box)}/${id}?fie
 const googleSays = (e) => (String(e?.message).match(/"message":\s*"([^"]+)"/) || [])[1] || (navigator.onLine ? "Google did not answer." : "No internet connection.");
 const sharingProblem = (message, failed) => ask("Sharing isn't finished", `${message}\n\n${failed.map((f) => `${f.email}\n${f.why}`).join("\n\n")}\n\nCheck their Gmail address under Users, then open the box in Configure and press Save to try again.`);
 
-// ---------- new boxes: shared in the background, a little after the folder is made ----------
-let SHARE_DELAY = 30000;
+const personName = (email) => state.users.find((u) => sameName(u.email, email))?.name || email;
+const readAccess = async (box) => (await (await apiFetch(`${permissionsUrl(box)}?fields=permissions(id,emailAddress,role,type)`)).json()).permissions;
+const accessOf = (list, email) => list.find((x) => x.emailAddress && sameName(x.emailAddress, email));
+
+// ---------- new boxes: shared during Save, confirmed with Drive, retried in the background ----------
+let SHARE_DELAY = 10000;
 const SHARE_TRIES = 4, sharingNow = new Set();
 async function shareWaiting(sheetId, attempt) {
   const find = () => state.lockers.find((b) => b.sheetId === sheetId);
   // Signed out, deleted, or already done: nothing to do. What is left waits for the next sign-in.
-  if (!find()?.toShare?.length || !tokenIsFresh() || sharingNow.has(sheetId)) return;
+  let done = [];
+  const failed = [];
+  if (!find()?.toShare?.length || !tokenIsFresh() || sharingNow.has(sheetId)) return { done, failed };
   sharingNow.add(sheetId);
-  const done = [], failed = [];
   try {
     const box = find();
-    const has = (await (await apiFetch(`${permissionsUrl(box)}?fields=permissions(id,emailAddress,role,type)`)).json()).permissions;
+    const has = await readAccess(box);
     for (const p of box.toShare) {
       try {
-        const now = has.find((x) => x.emailAddress && sameName(x.emailAddress, p.email));     // never invites anyone twice
+        const now = accessOf(has, p.email);     // never invites anyone twice
         if (!now) await grant(box, p);
         else if (now.role !== p.role && now.role !== "owner") await changeRole(box, now.id, p.role);
         done.push(p.email);
       } catch (e) { console.error(e); failed.push({ email: p.email, why: googleSays(e) }); }
     }
+    // Only what Google Drive itself lists counts as shared.
+    if (done.length) {
+      const listed = await readAccess(box);
+      done.filter((e) => !accessOf(listed, e)).forEach((email) => failed.push({ email, why: "Google Drive does not list them on the folder yet." }));
+      done = done.filter((e) => accessOf(listed, e));
+    }
     if (done.length && find()?.toShare) await changeRegistry(() => {
       const b = find(), left = b.toShare.filter((p) => !done.includes(p.email));
       if (left.length) b.toShare = left; else delete b.toShare;
     });
-  } catch (e) { console.error(e); if (!failed.length) failed.push({ email: "Everyone", why: googleSays(e) }); }
+  } catch (e) { console.error(e); done = []; if (!failed.length) (find()?.toShare || []).forEach((p) => failed.push({ email: p.email, why: googleSays(e) })); }
   sharingNow.delete(sheetId);
   const box = find();
-  if (!box) return;
-  const nameOf = (email) => state.users.find((u) => sameName(u.email, email))?.name || email;
-  if (done.length) toast(`${box.name} is now shared with ${done.map(nameOf).join(", ")}.`);
+  if (!box) return { done, failed };
+  if (done.length) toast(`${box.name} is now shared with ${done.map(personName).join(", ")}.`);
   if (failed.length && attempt < SHARE_TRIES) setTimeout(shareWaiting, SHARE_DELAY * 2 ** (attempt - 1), sheetId, attempt + 1);
   else if (failed.length) sharingProblem(`${box.name} is saved, but it couldn't be shared with:`, failed);
   if (!document.querySelector("dialog[open]")) render();
+  return { done, failed };
 }
 
 // ---------- existing boxes: brings Drive in line with the form straight away ----------
@@ -1267,6 +1286,7 @@ function wire() {
   $("u-delete").onclick = deleteUser;
   $("box-form").onsubmit = saveBox;
   $("b-delete").onclick = deleteBox;
+  $("b-invite").onclick = sendLink;
   $("user-dialog").addEventListener("close", () => { if ($("box-dialog").open) drawPeople(); });   // a new user can be added to the box at once
 
   // Coming back from Google Sheets: show what changed there.
