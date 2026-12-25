@@ -177,14 +177,15 @@
       </label>
       <small class="hint" id="date-hint"></small>
       <div id="photo-section">
-        <label class="field"><span>Photo link (optional)</span><input type="url" id="f-photo-link" placeholder="Google Photos or Drive link" /></label>
-        <div class="field"><span>Or add a photo</span>
+        <div class="field"><span>Photo</span>
           <div class="photo-btns">
-            <button type="button" id="choose-file-btn" class="btn btn-ghost btn-sm">📁 Choose a file</button>
+            <button type="button" id="choose-file-btn" class="btn btn-ghost btn-sm">📁 Choose a Local File</button>
             <button type="button" id="take-photo-btn" class="btn btn-ghost btn-sm">📷 Take a Photo</button>
+            <button type="button" id="add-link-btn" class="btn btn-ghost btn-sm">🔗 Add by link</button>
           </div>
           <input type="file" id="f-photo-file" accept="image/*" hidden />
-          <small class="hint">On your phone, "Choose a file" includes your Google Photos library.</small>
+          <input type="hidden" id="f-photo-link" />
+          <small class="hint">On your phone, "Choose a Local File" includes your Google Photos library.</small>
           <div id="photo-preview" class="photo-preview" hidden><img id="photo-preview-img" alt="Preview" /></div>
         </div>
       </div>

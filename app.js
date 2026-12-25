@@ -526,24 +526,30 @@ function setPendingPhoto(fileOrBlob, objectUrl) {
   $("photo-preview").hidden = false;
 }
 // ---- in-app camera (getUserMedia) ----
-let camStream = null;
+let camStream = null, itemDialogWasOpen = false;
 async function openCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    return toast("This browser can't open the camera. Use Choose a file instead.");
+    return toast("This browser can't open the camera. Use Choose a Local File instead.");
   }
+  // bring the camera fully to the front: close the item dialog first, then
+  // open the camera as the only modal so the permission prompt shows on top.
+  itemDialogWasOpen = $("item-dialog").open;
+  if (itemDialogWasOpen) $("item-dialog").close();
+  $("camera-dialog").showModal();
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    $("cam-video").srcObject = camStream;
   } catch (err) {
     console.error(err);
-    return toast("Camera permission denied or no camera found. Use Choose a file instead.");
+    closeCamera();
+    toast("Camera permission denied or no camera found. Use Choose a Local File instead.");
   }
-  $("cam-video").srcObject = camStream;
-  $("camera-dialog").showModal();
 }
 function closeCamera() {
   if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
   $("cam-video").srcObject = null;
   if ($("camera-dialog").open) $("camera-dialog").close();
+  if (itemDialogWasOpen) { itemDialogWasOpen = false; if (!$("item-dialog").open) $("item-dialog").showModal(); }
 }
 function capturePhoto() {
   const v = $("cam-video"), c = $("cam-canvas");
@@ -569,12 +575,23 @@ function findExistingItem(box, name) {
   const key = name.trim().toLowerCase();
   return items.find((i) => i.locker === box && i.name.trim().toLowerCase() === key) || null;
 }
-function maybeWarnAlreadyOut() {
-  if ($("f-status").value !== "take") return;
+function maybeWarnAlready() {
+  const a = $("f-status").value;
   const t = editingId ? items.find((x) => x.id === editingId) : findExistingItem($("f-locker").value.trim(), $("f-name").value.trim());
-  if (t && t.status === "Taken out") {
+  if (!t) return;
+  if (a === "take" && t.status === "Taken out") {
     alert(`"${t.name}" was already taken out on ${t.outsideDate || "an earlier date"}.`);
+  } else if (a === "place" && t.status === "In box") {
+    alert(`This item is already placed in${t.insideDate ? " (since " + t.insideDate + ")" : ""}.`);
   }
+}
+function addPhotoByLink() {
+  const u = prompt("Paste a photo link (Google Drive share link or direct image URL):", $("f-photo-link").value || "");
+  if (u === null) return;
+  const url = u.trim();
+  $("f-photo-link").value = url;
+  pendingPhotoFile = null;
+  showDialogPhotoPreview(url);
 }
 async function saveItem(e) {
   e.preventDefault();
@@ -592,9 +609,12 @@ async function saveItem(e) {
   let target = editingId ? items.find((x) => x.id === editingId) : null;
   if (!target && action !== "new") target = findExistingItem(locker, name);
 
-  // pop up if taking out something already taken out
+  // pop up if the item is already in that state
   if (action === "take" && target && target.status === "Taken out") {
     if (!confirm(`"${target.name}" was already taken out on ${target.outsideDate || "an earlier date"}.\n\nUpdate the taken-out date to today anyway?`)) return;
+  }
+  if (action === "place" && target && target.status === "In box") {
+    if (!confirm(`This item is already placed in${target.insideDate ? " (since " + target.insideDate + ")" : ""}.\n\nUpdate the placed-in date to today anyway?`)) return;
   }
 
   const btn = $("item-form").querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = "Saving…";
@@ -880,12 +900,12 @@ function wireUi() {
   $("item-form").onsubmit = saveItem;
   $("cancel-btn").onclick = () => $("item-dialog").close();
   $("delete-item-btn").onclick = deleteItem;
-  $("f-status").onchange = () => { updateDateHint(); maybeWarnAlreadyOut(); togglePhotoSection(); };
-  $("f-name").onchange = maybeWarnAlreadyOut;
-  $("f-locker").onchange = () => { fillItemNameOptions($("f-locker").value); maybeWarnAlreadyOut(); };
-  $("f-photo-link").oninput = () => { if (!pendingPhotoFile) showDialogPhotoPreview($("f-photo-link").value.trim()); };
+  $("f-status").onchange = () => { updateDateHint(); maybeWarnAlready(); togglePhotoSection(); };
+  $("f-name").onchange = maybeWarnAlready;
+  $("f-locker").onchange = () => { fillItemNameOptions($("f-locker").value); maybeWarnAlready(); };
   $("choose-file-btn").onclick = () => $("f-photo-file").click();
   $("take-photo-btn").onclick = openCamera;   // asks camera permission at this moment
+  $("add-link-btn").onclick = addPhotoByLink;
   $("f-photo-file").onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
     setPendingPhoto(f);
