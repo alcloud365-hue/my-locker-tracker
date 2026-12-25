@@ -9,6 +9,7 @@
 // Google permissions:
 //   drive.file    create and share the box folders, Sheets and photos
 //   spreadsheets  read and change rows, including Sheets shared by family
+//   drive.metadata.readonly  find boxes under "Shared with me" (names only, optional)
 
 const CFG = window.LOCKER_CONFIG || {};
 const CLIENT_ID = CFG.GOOGLE_CLIENT_ID || "";
@@ -16,6 +17,7 @@ const FOLDER_NAME = CFG.APP_FOLDER_NAME || "Locker Tracker Data";
 const DATA_FILE_NAME = CFG.DATA_FILE_NAME || "locker-tracker-data.json";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+const FIND_SCOPE = "https://www.googleapis.com/auth/drive.metadata.readonly";
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
@@ -33,21 +35,22 @@ let state = emptyState();        // registry: { security, users, lockers }
 let items = [];                  // every row of every Sheet
 let folderId = null, dataFileId = null;
 let unlocked = false;
-let myEmail = "";
+let myEmail = "", isNewUser = false;
 function emptyState() { return { security: null, users: [], lockers: [] }; }
 
 // ============================================================
 //  Google sign-in
 // ============================================================
-let tokenClient = null, accessToken = null, tokenExpiry = 0, tokenWait = null, askAccount = false;
+let tokenClient = null, accessToken = null, tokenExpiry = 0, tokenWait = null, askAccount = false, canFindShared = false;
 
 function initAuth() {
   tokenClient = google.accounts.oauth2.initTokenClient({
     client_id: CLIENT_ID,
-    scope: `${DRIVE_SCOPE} ${SHEETS_SCOPE} openid email profile`,
+    scope: `${DRIVE_SCOPE} ${SHEETS_SCOPE} ${FIND_SCOPE} openid email profile`,
     callback: (r) => {
       if (r.error) return tokenWait?.reject(new Error(r.error));
       if (!google.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE, SHEETS_SCOPE)) return tokenWait?.reject(new Error("missing_scope"));
+      canFindShared = google.accounts.oauth2.hasGrantedAllScopes(r, FIND_SCOPE);
       accessToken = r.access_token;
       tokenExpiry = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
       tokenWait?.resolve(accessToken);
@@ -88,7 +91,7 @@ function explain(e, fallback) {
   console.error(e);
   if (/popup_closed/.test(m)) return "The Google window was closed before sign-in finished. Please try again.";
   if (/popup_failed/.test(m)) return "Your browser blocked the Google window. Allow pop-ups for this site and try again.";
-  if (/missing_scope/.test(m)) return "Google needs both permissions. Sign in again and tick the boxes for Google Drive and Google Sheets.";
+  if (/missing_scope/.test(m)) return "Google needs both permissions. Sign in again and tick all the boxes for Google Drive and Google Sheets.";
   if (/access_denied/.test(m)) return "Google did not allow this account. Add its Gmail address under Test users in Google Cloud, then try again.";
   if (/SERVICE_DISABLED|has not been used in project/.test(m)) return `Turn on the Google ${/sheets/i.test(m) ? "Sheets" : "Drive"} API in your Google Cloud project, wait a minute, then try again.`;
   if (e?.status === 403) return "This Google account can view this but not change it. Ask the owner for edit access.";
@@ -118,6 +121,7 @@ async function loadRegistry() {
   if (!dataFileId) {
     dataFileId = await createFile({ name: DATA_FILE_NAME, parents: [folderId], mimeType: "application/json" });
     state = emptyState();
+    isNewUser = true;
     return saveRegistry();
   }
   const text = await (await apiFetch(`${API}/files/${dataFileId}?alt=media`)).text();
@@ -130,7 +134,7 @@ async function loadRegistry() {
     lockers: (j.lockers || []).map((l) => (typeof l === "string" ? { name: l, sheetId: "", address: "" } : l)),
   };
 }
-const saveRegistry = () => uploadMedia(dataFileId, JSON.stringify(state), "application/json");
+const saveRegistry = () => uploadMedia(dataFileId, JSON.stringify({ ...state, lockers: state.lockers.filter((b) => !b.shared) }), "application/json");   // shared boxes are looked up each time
 // Applies a change to the registry, and undoes it if Drive doesn't accept it.
 async function changeRegistry(change) {
   const before = structuredClone(state);
@@ -139,6 +143,77 @@ async function changeRegistry(change) {
 }
 const boxNamed = (name) => state.lockers.find((l) => l.name === name);
 const boxNumber = (b) => (b.number ? `Safe Box Number ${b.number}` : "");
+
+// ============================================================
+//  Finding boxes in Drive
+// ============================================================
+// Names in Drive: Safe-Deposit-Box-<name>-<year> / MyLT_Active_<name>.
+// Deleting a box renames them to Old_MyLT_Safe-Deposit-Box-... / MyLT_Deleted_<name>,
+// so a deleted box also disappears for the people it was shared with.
+const ACTIVE = "MyLT_Active_", DELETED = "MyLT_Deleted_", FOLDER = "Safe-Deposit-Box-", OLD_FOLDER = "Old_MyLT_";
+const GROUPS = [["owner", "My Active Safebox", "You have no boxes of your own yet. Add one in Configure."], ["writer", "My Shared Safebox", "Nobody has shared a box with you as an Access user."], ["reader", "My Viewonly Safebox", "Nobody has shared a box with you as a View user."]];
+const roleOf = (b) => (b.shared || !b.folderId ? b.role || "writer" : "owner");
+const canChange = (b) => Boolean(b?.sheetId) && roleOf(b) !== "reader";
+// The address and number travel with the Sheet, so people it is shared with see them too.
+const describe = (b) => `Address: ${b.address || ""}\nSafe Box Number: ${b.number || ""}`;
+const readDescription = (d = "") => ({ address: (d.match(/^Address: (.*)$/m) || [])[1] || "", number: (d.match(/^Safe Box Number: (.*)$/m) || [])[1] || "" });
+const labelSheet = (b) => apiFetch(`${API}/files/${b.sheetId}`, sendJson("PATCH", { name: ACTIVE + b.name, description: describe(b) }));
+
+async function listFiles(q) {
+  const files = [];
+  let page = "";
+  do {
+    const j = await (await apiFetch(`${API}/files?q=${encodeURIComponent(q)}&pageSize=200&fields=nextPageToken,files(id,name,description,ownedByMe,parents,capabilities(canEdit),owners(emailAddress))${page && "&pageToken=" + page}`)).json();
+    files.push(...(j.files || []));
+    page = j.nextPageToken || "";
+  } while (page);
+  return files;
+}
+let lastFind = 0;
+async function findBoxes() {
+  lastFind = Date.now();
+  const sheets = `mimeType='${SHEET_MIME}' and trashed=false and name contains '${ACTIVE}'`;
+  const found = new Map((await listFiles(sheets)).map((f) => [f.id, f]));
+  if (canFindShared) {
+    // Sheets inside a shared folder are not always in the first answer, so look inside those folders.
+    const folders = await listFiles(`mimeType='${FOLDER_MIME}' and trashed=false and sharedWithMe=true and name contains '${FOLDER}'`);
+    for (let i = 0; i < folders.length; i += 20) {
+      const inside = folders.slice(i, i + 20).map((f) => `'${f.id}' in parents`).join(" or ");
+      (await listFiles(`${sheets} and (${inside})`)).forEach((f) => found.set(f.id, f));
+    }
+  }
+  const files = [...found.values()].filter((f) => f.name.startsWith(ACTIVE));
+  const taken = new Set();
+  const unique = (name, owner) => {
+    let n = name;
+    if (taken.has(n.toLowerCase())) n = `${name} (${owner ? owner.split("@")[0] : "2"})`;
+    for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${name} (${i})`;
+    taken.add(n.toLowerCase());
+    return n;
+  };
+
+  const theirs = files.filter((f) => !f.ownedByMe);
+  // A box once added by link is now found by itself, so the saved link is no longer needed.
+  const keep = state.lockers.filter((b) => !b.shared && !(!b.folderId && theirs.some((f) => f.id === b.sheetId)));
+  keep.forEach((b) => taken.add(b.name.toLowerCase()));
+  const mine = files.filter((f) => f.ownedByMe && !keep.some((b) => b.sheetId === f.id))
+    .map((f) => ({ name: unique(f.name.slice(ACTIVE.length)), sheetId: f.id, folderId: f.parents?.[0] || "", ...readDescription(f.description) }));
+  const shared = canFindShared
+    ? theirs.map((f) => ({ name: unique(f.name.slice(ACTIVE.length), f.owners?.[0]?.emailAddress), sheetId: f.id, folderId: "", shared: true, role: f.capabilities?.canEdit ? "writer" : "reader", owner: f.owners?.[0]?.emailAddress || "", ...readDescription(f.description) }))
+    : state.lockers.filter((b) => b.shared);
+  const before = state.lockers.filter((b) => !b.shared).length;
+  state.lockers = [...keep, ...mine, ...shared];
+  items = items.filter((i) => boxNamed(i.box));
+  if (mine.length || keep.length !== before) await saveRegistry();
+
+  // Boxes made before these names existed, or edited on another device.
+  for (const b of keep.filter((x) => x.folderId)) {
+    const f = found.get(b.sheetId);
+    if (f?.name === ACTIVE + b.name && f.description === describe(b)) continue;
+    const old = f || await apiFetch(`${API}/files/${b.sheetId}?fields=name`).then((r) => r.json(), () => ({}));
+    if (f || old.name === b.name) await labelSheet(b).catch(console.error);
+  }
+}
 
 // ============================================================
 //  Sheets, one row at a time
@@ -268,7 +343,10 @@ async function signIn() {
     label.textContent = "Waiting for Google";
     await getToken();
     label.textContent = "Opening your boxes";
+    isNewUser = false;
     await loadRegistry();
+    label.textContent = "Looking for your boxes";
+    await findBoxes();
     await syncAll();
     myEmail = await apiFetch(`${API}/about?fields=user(emailAddress)`).then((r) => r.json()).then((j) => j.user.emailAddress, () => "");
     showGate("pin-screen");
@@ -334,7 +412,12 @@ async function submitPin(entry) {
   } catch (e) { startPin("create", explain(e, "The PIN couldn't be saved. Please try again.")); }
 }
 function lockApp() { showGate("pin-screen"); startPin("enter"); }
-function enterApp() { showGate("app-screen"); showView("home", "", "replace"); }
+function enterApp() {
+  showGate("app-screen");
+  showView("home", "", "replace");
+  if (isNewUser && state.lockers.length) showView("access");     // show a new user what was found
+  isNewUser = false;
+}
 
 // ============================================================
 //  Moving between screens (the phone's Back button works too)
@@ -351,6 +434,7 @@ function showView(name, box = "", how = "push") {
   $("bar-shield").hidden = name !== "home";
   scrollTo(0, 0);
   render();
+  if (name === "access" && Date.now() - lastFind > 60000 && tokenIsFresh()) findBoxes().then(syncAll).then(render, console.error);
   if (name === "box") syncBox(boxNamed(box)).then(render, (e) => toast(explain(e, "Couldn't refresh this box.")));
 }
 function goBack() { if (history.state?.depth) history.back(); else showView("home", "", "replace"); }
@@ -412,8 +496,15 @@ function renderConfigure() {
     "Add the family members you share boxes with.");
 
   $("boxes-count").textContent = count(state.lockers.length, "box", "boxes");
-  fillRows($("boxes-list"), state.lockers.map((b) => ({ title: b.name, lines: [b.address, boxNumber(b) || "Safe Box Number missing. Tap to add it.", b.sheetId ? count(items.filter((i) => i.box === b.name).length, "valuable") : "No Google Sheet yet"], open: () => openBox(b) })),
-    "Add a box to get started. The app makes a folder and a Google Sheet for it in your Drive.");
+  const boxList = $("boxes-list");
+  boxList.innerHTML = "";
+  for (const [role, title, none] of GROUPS) {
+    const boxes = state.lockers.filter((b) => roleOf(b) === role), part = document.createElement("div");
+    if (!boxes.length && role !== "owner") continue;
+    fillRows(part, boxes.map((b) => ({ title: b.name, lines: [b.address, boxNumber(b) || (role === "owner" ? "Safe Box Number missing. Tap to add it." : ""), b.owner && `Shared by ${b.owner}`, count(items.filter((i) => i.box === b.name).length, "valuable")], open: () => (b.shared ? aboutShared(b) : openBox(b)) })), none);
+    part.insertAdjacentHTML("afterbegin", `<h2>${title}</h2>`);
+    boxList.append(part);
+  }
 
   filterChips("cfg-box-filter", "cfgBox", state.lockers.length > 1 ? boxOptions() : []);
   filterChips("cfg-status-filter", "cfgStatus", statusOptions);
@@ -431,14 +522,21 @@ function fillRows(el, rows, emptyText) {
     el.append(div);
   });
 }
+const aboutShared = (b) => ask(b.name, `Shared by ${b.owner || "someone else"}.\n${roleOf(b) === "reader" ? "You can look, but not change anything." : "You can check valuables in and out and make changes."}\nOnly the owner can change the box's name, address, number or sharing.`);
 function renderAccess() {
   const el = $("access-boxes");
-  const doors = state.lockers.map((b) => {
-    const list = items.filter((i) => i.box === b.name), out = list.filter((i) => i.status === OUT).length;
-    return door(b.name, [b.address, boxNumber(b), `${list.length - out} in safe, ${out} checked out`], () => showView("box", b.name));
-  });
-  if (!doors.length) doors.push(door("Add your first box", ["Give it a name and the branch address"], () => openBox(null)));
-  el.replaceChildren(...doors);
+  el.replaceChildren(...GROUPS.map(([role, title, none]) => {
+    const section = document.createElement("section");
+    section.innerHTML = `<h2>${title}</h2>`;
+    const doors = state.lockers.filter((b) => roleOf(b) === role).map((b) => {
+      const list = items.filter((i) => i.box === b.name), out = list.filter((i) => i.status === OUT).length;
+      return door(b.name, [b.address, boxNumber(b), b.owner && `Shared by ${b.owner}`, `${list.length - out} in safe, ${out} checked out`], () => showView("box", b.name));
+    });
+    if (role === "owner" && !doors.length) doors.push(door("Add your first box", ["Name, branch address and box number"], () => openBox(null)));
+    if (doors.length) { const wall = document.createElement("div"); wall.className = "doors"; wall.append(...doors); section.append(wall); }
+    else section.insertAdjacentHTML("beforeend", `<p class="fine">${canFindShared ? none : "To find boxes shared with you, sign out, sign in again and allow the app to see information about your Google Drive files."}</p>`);
+    return section;
+  }));
 }
 function door(title, lines, onclick) {
   const b = document.createElement("button");
@@ -449,7 +547,8 @@ function door(title, lines, onclick) {
 function renderBox() {
   const box = boxNamed(currentBox);
   if (!box) return showView("access", "", "replace");
-  $("box-address").textContent = [box.address, boxNumber(box)].filter(Boolean).join("\n");
+  $("check-row").hidden = !canChange(box);
+  $("box-address").textContent = [box.address, boxNumber(box), box.owner && `Shared by ${box.owner}${roleOf(box) === "reader" ? ", view only" : ""}`].filter(Boolean).join("\n");
   filterChips("box-status-filter", "boxStatus", statusOptions);
   renderItems($("box-items"), pickItems({ box: box.name, status: filters.boxStatus, search: $("box-search").value }), { move: true });
 }
@@ -462,11 +561,11 @@ function renderItems(el, list, { showBox, keepOrder, move }) {
   if (!keepOrder) list = [...list].sort(byName);
   el.innerHTML = list.length ? "" : `<p class="empty">No valuables here yet.</p>`;
   list.forEach((it) => {
-    const div = document.createElement("div");
+    const div = document.createElement("div"), movable = move && canChange(boxNamed(it.box));
     div.className = "row";
-    div.innerHTML = `<button type="button" class="row-open">${thumb(it)}<span class="row-text"><b>${esc(it.name)}</b><span>${statusLine(it)}</span>${showBox ? `<span>${esc(it.box)}</span>` : ""}${it.notes ? `<span>${esc(it.notes)}</span>` : ""}</span></button>${move ? `<button type="button" class="btn quiet small">${it.status === OUT ? "Check-in" : "Check-Out"}</button>` : ""}`;
+    div.innerHTML = `<button type="button" class="row-open">${thumb(it)}<span class="row-text"><b>${esc(it.name)}</b><span>${statusLine(it)}</span>${showBox ? `<span>${esc(it.box)}</span>` : ""}${it.notes ? `<span>${esc(it.notes)}</span>` : ""}</span></button>${movable ? `<button type="button" class="btn quiet small">${it.status === OUT ? "Check-in" : "Check-Out"}</button>` : ""}`;
     div.children[0].onclick = () => openItem(it);
-    if (move) div.children[1].onclick = () => quickMove(it);
+    if (movable) div.children[1].onclick = () => quickMove(it);
     el.append(div);
   });
   fillThumbs(el);
@@ -582,12 +681,13 @@ let draft = null;   // { item, action, box, picked, file, photo }
 const CHECK = [["place", "Check-in Valuable"], ["take", "Check-Out Valuable"]];
 const MANAGE = [["new", "Add New Valuable"], ["modify", "Modify Existing"]];
 function openItem(item, box, action = item ? "" : "new") {
-  const usable = state.lockers.filter((b) => b.sheetId);
+  const readOnly = Boolean(item) && !canChange(boxNamed(item.box));
+  const usable = readOnly ? [boxNamed(item.box)] : state.lockers.filter(canChange);
   if (!usable.length) { toast("Add a safe deposit box first."); return openBox(null); }
-  const start = item?.box || box || (usable.length === 1 ? usable[0].name : filters.cfgBox || usable[0].name);
+  const start = item?.box || (usable.some((b) => b.name === box) && box) || (usable.length === 1 ? usable[0].name : (usable.some((b) => b.name === filters.cfgBox) && filters.cfgBox) || usable[0].name);
   const checking = CHECK.some(([v]) => v === action);
-  draft = { item: item || null, action, box: start, picked: null, file: null, photo: item?.photo || "" };
-  $("item-title").textContent = checking ? start : item ? "Modify Valuable" : "Add Valuable";
+  draft = { item: item || null, action, box: start, picked: null, file: null, photo: item?.photo || "", readOnly };
+  $("item-title").textContent = checking ? start : readOnly ? "View Valuable" : item ? "Modify Valuable" : "Add Valuable";
   $("i-action-field").hidden = !action;
   choices("i-action", checking ? CHECK : MANAGE, action, (v) => {
     if (draft.item) return openItem(null, draft.box, v);      // from an item back to the list, or to a new one
@@ -598,7 +698,9 @@ function openItem(item, box, action = item ? "" : "new") {
   $("i-name").value = item?.name || ""; $("i-notes").value = item?.notes || "";
   $("i-search").value = ""; $("i-file").value = ""; $("i-photo-url").value = "";
   $("i-link-field").hidden = true;
-  $("i-delete").hidden = !item;
+  $("i-delete").hidden = !item || readOnly;
+  $("photo-row").hidden = readOnly;
+  $("i-name").readOnly = $("i-notes").readOnly = readOnly;
   drawPhoto();
   drawItemForm();
   openSheet($("item-dialog"));
@@ -606,7 +708,7 @@ function openItem(item, box, action = item ? "" : "new") {
 function drawItemForm() {
   const { item, action } = draft, picking = !item && action !== "new";
   $("i-pick").hidden = !picking; $("i-details").hidden = picking;
-  $("item-form").querySelector("footer").hidden = picking && action === "modify";   // choosing an item opens it
+  $("item-form").querySelector("footer").hidden = draft.readOnly || (picking && action === "modify");   // choosing an item opens it
   $("i-date").textContent = item
     ? [item.insideDate && `Date in: ${nice(item.insideDate)}`, item.outsideDate && `Date out: ${nice(item.outsideDate)}`].filter(Boolean).join(". ")
     : action === "modify" ? "" : `${action === "take" ? "Check-out" : "Check-in"} date: ${nice(today())}`;
@@ -776,7 +878,7 @@ function drawSource() {
   $("b-link-field").hidden = boxSource !== "link";
   $("b-share").hidden = boxSource === "link";          // only the box's creator can share it
   $("b-source-note").textContent = boxSource === "link"
-    ? "For a box someone shared with you. Open their folder in Google Drive, open the Sheet inside it, and paste that link."
+    ? "Boxes shared with you appear in Access Box by themselves. If one is missing, paste the link of its Google Drive folder here."
     : "Makes a new folder in your Google Drive with a Sheet for the valuables. Photos go in the same folder.";
 }
 function saveBox(e) {
@@ -798,36 +900,37 @@ function saveBox(e) {
         if (filters.cfgBox === old) filters.cfgBox = name;
         if (filters.reportBox === old) filters.reportBox = name;
       }
-      if (editBox.folderId) await renameInDrive(editBox.sheetId, () => ACTIVE + name).catch(console.error);   // only cosmetic
+      if (editBox.folderId) await labelSheet(boxNamed(name)).catch(console.error);   // retried at the next sign-in
       return finishSharing(boxNamed(name), sharing, `${name} is saved.`);
     }
 
-    const box = boxSource === "link" ? await linkSheet($("b-link").value.trim()) : await createBoxFolder(name);
+    const box = boxSource === "link" ? await linkSheet($("b-link").value.trim()) : await createBoxFolder({ name, address, number });
     await changeRegistry(() => state.lockers.push({ ...box, name, address, number }));
     await syncBox(boxNamed(name));
     return finishSharing(boxNamed(name), sharing, `${name} is ready.`);
   });
 }
-// Names in Drive: Safe-Deposit-Box-<name>-<year> / MyLT_Active_<name>.
-// Deleting a box renames them to Old_MyLT_Safe-Deposit-Box-... / MyLT_Deleted_<name>.
-const ACTIVE = "MyLT_Active_", DELETED = "MyLT_Deleted_", OLD_FOLDER = "Old_MyLT_";
 async function renameInDrive(id, newName) {
   try {
     const { name } = await (await apiFetch(`${API}/files/${id}?fields=name`)).json();
     if (newName(name) !== name) await apiFetch(`${API}/files/${id}`, sendJson("PATCH", { name: newName(name) }));
   } catch (e) { if (e.status !== 404) throw e; }        // already gone from Drive
 }
-async function createBoxFolder(name) {
+async function createBoxFolder(box) {
+  const { name } = box;
   const safe = name.replace(/[\\/:*?"<>|]+/g, "").trim().replace(/\s+/g, "_");
-  const boxFolder = await createFile({ name: `Safe-Deposit-Box-${safe}-${new Date().getFullYear()}`, mimeType: FOLDER_MIME, parents: [await ensureFolder()] });
-  const sheetId = await createFile({ name: ACTIVE + name, mimeType: SHEET_MIME, parents: [boxFolder] });
+  const boxFolder = await createFile({ name: `${FOLDER}${safe}-${new Date().getFullYear()}`, mimeType: FOLDER_MIME, parents: [await ensureFolder()] });
+  const sheetId = await createFile({ name: ACTIVE + name, description: describe(box), mimeType: SHEET_MIME, parents: [boxFolder] });
   await writeRow(sheetId, 0, HEADER);
   return { sheetId, folderId: boxFolder };
 }
 async function linkSheet(link) {
-  if (/\/folders\//.test(link)) throw friendly("That is the folder's link. Open the folder in Google Drive, open the Sheet inside it, and paste the Sheet's link.");
-  const sheetId = (link.match(/\/spreadsheets\/d\/([\w-]+)/) || [])[1];
-  if (!sheetId) throw friendly("Paste the full link of the Google Sheet.");
+  const folder = (link.match(/\/folders\/([\w-]+)/) || [])[1];
+  if (folder && !canFindShared) throw friendly("The app needs permission to look inside that folder. Sign out, sign in again and allow every Google Drive box.");
+  const inFolder = folder && (await listFiles(`mimeType='${SHEET_MIME}' and trashed=false and '${folder}' in parents`))[0]?.id;
+  if (folder && !inFolder) throw friendly("There is no box in that folder, or it isn't shared with this Google account.");
+  const sheetId = inFolder || (link.match(/\/spreadsheets\/d\/([\w-]+)/) || [])[1];
+  if (!sheetId) throw friendly("Paste the full link of the shared folder.");
   if (state.lockers.some((l) => l.sheetId === sheetId)) throw friendly("That Sheet is already one of your boxes.");
   const rows = await readRows(sheetId);
   if (!rows.length) await writeRow(sheetId, 0, HEADER);
@@ -921,10 +1024,10 @@ async function finishSharing(box, sharing, message) {
   if (!sharing) return message;
   const url = `${API}/files/${shareId(box)}/permissions`, failed = [];
   const attempt = async (p, call) => { try { await call(); } catch (e) { console.error(e); failed.push(p.email); } };
-  const hello = `I shared my safe deposit box list "${box.name}" with you. To see it in My Locker Tracker, open ${location.origin}${location.pathname}, then Configure, Add Box, Existing Content Folder Link, and paste this link: https://docs.google.com/spreadsheets/d/${box.sheetId}/edit`;
+  const hello = (role) => `I shared my safe deposit box list "${box.name}" with you. Open ${location.origin}${location.pathname} and sign in with this Gmail address. You will find it in Access Box, under ${GROUPS.find(([r]) => r === role)[1]}.`;
   for (const p of dropped) await attempt(p, () => apiFetch(`${url}/${p.id}`, { method: "DELETE" }).catch((e) => { if (e.status !== 404) throw e; }));
   for (const p of people) {
-    if (!p.id) await attempt(p, () => apiFetch(`${url}?sendNotificationEmail=true&emailMessage=${encodeURIComponent(hello)}&fields=id`, sendJson("POST", { role: p.role, type: "user", emailAddress: p.email })));
+    if (!p.id) await attempt(p, () => apiFetch(`${url}?sendNotificationEmail=true&emailMessage=${encodeURIComponent(hello(p.role))}&fields=id`, sendJson("POST", { role: p.role, type: "user", emailAddress: p.email })));
     else if (p.was !== p.role) await attempt(p, () => apiFetch(`${url}/${p.id}?fields=id`, sendJson("PATCH", { role: p.role })));
   }
   if (!failed.length) return message;
@@ -944,7 +1047,7 @@ async function importFile(e) {
   try { const j = JSON.parse(await file.text()); list = (Array.isArray(j) ? j : j.items || []).filter((r) => String(r?.name || "").trim()); }
   catch { return toast("That file isn't a list this app can read."); }
   if (!list.length) return toast("There are no valuables in that file.");
-  const boxes = state.lockers.filter((b) => b.sheetId);
+  const boxes = state.lockers.filter(canChange);
   if (!boxes.length) { toast("Add a safe deposit box first, then import."); return openBox(null); }
   const name = await ask(`Import ${count(list.length, "valuable")}`, "Which box do they belong in? Any already listed there are skipped.", [...boxes.map((b) => [b.name, b.name]), ["", "Cancel", "quiet"]]);
   if (!name) return;

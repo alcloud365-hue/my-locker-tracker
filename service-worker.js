@@ -1,7 +1,7 @@
 // Keeps a copy of the app's own files so it opens without a connection.
 // Online, the newest version always wins, so updates show up without a hard refresh.
 // Google requests and the user's data are never stored here.
-const CACHE = "locker-tracker-v28";
+const CACHE = "locker-tracker-v29";
 const SHELL = ["./index.html", "./styles.css", "./app.js", "./config.js", "./manifest.webmanifest", "./logo-full.webp", "./shield.webp", "./icon-192.png"];
 
 self.addEventListener("install", (e) => {

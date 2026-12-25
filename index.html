@@ -100,7 +100,7 @@
 
       <div id="tab-boxes" hidden>
         <div class="head"><p id="boxes-count"></p><button id="add-box-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add Box</button></div>
-        <div id="boxes-list" class="list"></div>
+        <div id="boxes-list"></div>
       </div>
 
       <div id="tab-items" hidden>
@@ -114,12 +114,12 @@
     </main>
 
     <main id="view-access" class="view" hidden>
-      <div id="access-boxes" class="doors"></div>
+      <div id="access-boxes"></div>
     </main>
 
     <main id="view-box" class="view" hidden>
       <p id="box-address" class="summary"></p>
-      <div class="check-row"><button id="check-in-btn" type="button" class="btn">Check-in Valuable</button><button id="check-out-btn" type="button" class="btn">Check-Out Valuable</button></div>
+      <div id="check-row" class="check-row"><button id="check-in-btn" type="button" class="btn">Check-in Valuable</button><button id="check-out-btn" type="button" class="btn">Check-Out Valuable</button></div>
       <input id="box-search" type="search" class="search" placeholder="Search this box" aria-label="Search this box" />
       <div id="box-status-filter" class="chips" aria-label="Status"></div>
       <div id="box-items" class="list"></div>
@@ -156,7 +156,7 @@
           <label class="field"><span>Name of the valuable</span><input id="i-name" type="text" autocomplete="off" placeholder="Gold earring set" /></label>
           <fieldset><legend>Photo</legend>
             <div id="i-preview" class="preview" hidden><img id="i-preview-img" alt="Photo of the valuable" /></div>
-            <div class="photo-row">
+            <div id="photo-row" class="photo-row">
               <button type="button" id="photo-local"><svg class="ico"><use href="#i-image" /></svg>Local Image</button>
               <button type="button" id="photo-camera"><svg class="ico"><use href="#i-camera" /></svg>Take a Photo</button>
               <button type="button" id="photo-link"><svg class="ico"><use href="#i-link" /></svg>Add by link</button>
@@ -200,7 +200,7 @@
         <label class="field"><span>Safe Box Number</span><input id="b-number" type="text" autocomplete="off" placeholder="1042" /></label>
         <fieldset id="b-source-field"><legend>Content</legend><div id="b-source" class="segment"></div>
           <p id="b-source-note" class="fine"></p>
-          <label id="b-link-field" class="field" hidden><span>Link to the shared Sheet</span><input id="b-link" type="url" inputmode="url" placeholder="https://docs.google.com/spreadsheets/…" /></label>
+          <label id="b-link-field" class="field" hidden><span>Link to the shared folder</span><input id="b-link" type="url" inputmode="url" placeholder="https://drive.google.com/drive/folders/…" /></label>
         </fieldset>
         <div id="b-share">
           <h3>Who do you want to share this with?</h3>

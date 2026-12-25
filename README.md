@@ -7,7 +7,7 @@ A phone-friendly web app that lists what is in your safe deposit boxes and what 
 - Each box gets its own folder, `Safe-Deposit-Box-<name>-<year>`, holding one Google Sheet (`MyLT_Active_<name>`) and that box's photos. Access users get that folder as Editor, View users as Viewer.
 - Deleting a box erases nothing: the Sheet becomes `MyLT_Deleted_<name>` and the folder gets the prefix `Old_MyLT_`.
 - A small file, `locker-tracker-data.json`, remembers your boxes, users and PIN (stored as a salted hash).
-- Google permissions requested: `drive.file` (files the app creates) and `spreadsheets`. Google words the second one broadly, as access to your Google Sheets. The app only opens the Sheets you add as boxes.
+- Google permissions requested: `drive.file` (files the app creates), `spreadsheets`, and `drive.metadata.readonly`, used only to find boxes under Shared with me. It exposes file names and details, not contents, and the app works without it. Google words `spreadsheets` broadly, as access to your Google Sheets. The app only opens the Sheets you add as boxes.
 - The 6-digit PIN is a screen lock. It does not encrypt the Sheet; your Google account protects that.
 
 ## What it does
@@ -28,6 +28,6 @@ A phone-friendly web app that lists what is in your safe deposit boxes and what 
 First-time setup is in [SETUP.md](SETUP.md).
 
 ## Before any app store release
-- Google must verify the app for the `spreadsheets` permission.
+- Google must verify the app. `drive.metadata.readonly` is a restricted permission, which means a stricter review and possibly a paid security assessment. Removing `FIND_SCOPE` from `app.js` avoids that; shared boxes would then be added by link.
 - Wrap the app with Capacitor. Google sign-in needs a native plugin there, because Google blocks it inside app web views.
 - Apple Developer Program is $99 a year; Google Play is $25 once. Apple also expects a privacy-focused sign-in option next to Google.
