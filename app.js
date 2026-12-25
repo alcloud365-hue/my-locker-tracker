@@ -278,7 +278,8 @@ function startPinFlow() {
   renderPinScreen();
 }
 function renderPinScreen() {
-  const titles = { enter: ["Enter your PIN", "6-digit code to open the app."],
+  const titles = { enter: ["Local Phone Validation PIN", "Enter your 6-digit code to open the app."],
+                   reset: ["Enter current PIN", "Verify your current PIN to set a new one."],
                    create: ["Create a PIN", "Choose a 6-digit code to lock the app."],
                    confirm: ["Confirm your PIN", "Re-enter the same 6 digits."] };
   $("pin-title").textContent = titles[pinMode][0];
@@ -302,6 +303,10 @@ async function submitPin() {
     const ok = state.security && (await sha256Hex(state.security.salt + entry)) === state.security.hash;
     if (ok) return enterApp();
     $("pin-error").hidden = false; updatePinDots();
+  } else if (pinMode === "reset") {
+    const ok = state.security && (await sha256Hex(state.security.salt + entry)) === state.security.hash;
+    if (ok) { pinMode = "create"; pinFirstEntry = ""; renderPinScreen(); }
+    else { $("pin-error").hidden = false; $("pin-error").textContent = "Incorrect current PIN."; updatePinDots(); }
   } else if (pinMode === "create") {
     pinFirstEntry = entry; pinMode = "confirm"; renderPinScreen();
   } else if (pinMode === "confirm") {
@@ -314,8 +319,9 @@ async function submitPin() {
   }
 }
 function resetPin() {
-  if (!confirm("Reset your 6-digit PIN? You're already signed in with Google, so you'll just choose a new one.")) return;
-  state.security = null; pinMode = "create"; pinFirstEntry = ""; pinBuffer = "";
+  pinBuffer = ""; pinFirstEntry = "";
+  // require the current PIN before allowing a new one
+  pinMode = state.security ? "reset" : "create";
   $("pin-forgot").hidden = true; renderPinScreen();
 }
 function lockApp() { $("app-screen").hidden = true; startPinFlow(); }
