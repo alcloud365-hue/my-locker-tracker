@@ -739,7 +739,7 @@ function ask(title, body, options = [["ok", "OK"]]) {
 // changing an existing one (Configure). action is place, take, new or modify.
 let draft = null;   // { item, action, box, picked, file, photo }
 const CHECK = [["place", "Check-In Valuable"], ["take", "Check-Out Valuable"]];
-const MANAGE = [["new", "Add New Valuable"], ["modify", "Modify Existing"]];
+const MANAGE = [["new", "Configure New"], ["modify", "Modify Existing"]];
 function openItem(item, box, action = item ? "" : "new") {
   const readOnly = Boolean(item) && (item.archived || !canChange(boxNamed(item.box)));
   const usable = readOnly ? [{ name: item.box }] : state.lockers.filter(canChange);
@@ -747,7 +747,7 @@ function openItem(item, box, action = item ? "" : "new") {
   const start = item?.box || (usable.some((b) => b.name === box) && box) || (usable.length === 1 ? usable[0].name : (usable.some((b) => b.name === filters.cfgBox) && filters.cfgBox) || usable[0].name);
   const checking = CHECK.some(([v]) => v === action);
   draft = { item: item || null, action, box: start, picked: null, file: null, photo: item?.photo || "", readOnly };
-  $("item-title").textContent = checking ? start : readOnly ? "View Valuable" : item ? "Modify Valuable" : "Add Valuable";
+  $("item-title").textContent = checking ? start : readOnly ? "View Valuable" : item ? "Modify Valuable" : "Configure Valuable";
   $("i-action-field").hidden = !action;
   choices("i-action", checking ? CHECK : MANAGE, action, (v) => {
     if (draft.item) return openItem(null, draft.box, v);      // from an item back to the list, or to a new one
@@ -771,7 +771,7 @@ function drawItemForm() {
   $("item-form").querySelector("footer").hidden = draft.readOnly || (picking && action === "modify");   // choosing an item opens it
   $("i-date").textContent = item
     ? [item.insideDate && `Date in: ${nice(item.insideDate)}`, item.outsideDate && `Date out: ${nice(item.outsideDate)}`].filter(Boolean).join(". ")
-    : action === "modify" ? "" : `${action === "take" ? "Check-out" : "Check-In"} date: ${nice(today())}`;
+    : action === "modify" ? "" : action === "new" ? `It will be listed as ${IN} from ${nice(today())}.` : `${action === "take" ? "Check-out" : "Check-In"} date: ${nice(today())}`;
   formError($("item-form"));
   if (picking) drawPicker();
 }
@@ -779,7 +779,7 @@ function drawPicker() {
   const already = { take: OUT, place: IN }[draft.action];
   const list = pickItems({ box: draft.box, search: $("i-search").value }).sort((a, b) => (a.status === already) - (b.status === already) || byName(a, b));
   const el = $("i-list");
-  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No valuable matches that search." : "Nothing is listed in this box yet. Use Add Valuable first."}</p>`;
+  el.innerHTML = list.length ? "" : `<p class="empty">${$("i-search").value ? "No valuable matches that search." : "Nothing is listed in this box yet. Use Configure New Valuable first."}</p>`;
   list.forEach((it) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "pick";
