@@ -319,10 +319,21 @@ function resetPin() {
 }
 function lockApp() { $("app-screen").hidden = true; startPinFlow(); }
 
+let cameraAsked = false;
+async function requestCameraPermission() {
+  if (cameraAsked) return; cameraAsked = true;
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    s.getTracks().forEach((t) => t.stop());   // we only wanted the permission; capture uses the native camera
+  } catch (_) { /* denied or unavailable — the Take a Photo button still works */ }
+}
+
 function enterApp() {
   $("pin-screen").hidden = true; $("app-screen").hidden = false;
   $("pin-error").textContent = "Incorrect PIN. Try again.";
   showView("home");
+  requestCameraPermission();
 }
 
 // ============================================================
@@ -458,54 +469,84 @@ function renderItemsInto(grid, list) {
 // ============================================================
 //  Item dialog
 // ============================================================
+let pendingPhotoFile = null;
+function fillBoxSelect(selectedName) {
+  const sel = $("f-locker");
+  const names = state.lockers.map((l) => l.name);
+  sel.innerHTML = names.length
+    ? names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")
+    : `<option value="">(add a Safe Deposit Box first)</option>`;
+  if (selectedName && names.includes(selectedName)) sel.value = selectedName;
+}
+function fillItemNameOptions(box) {
+  const dl = $("item-name-options");
+  const names = [...new Set(items.filter((i) => i.locker === box).map((i) => i.name))];
+  dl.innerHTML = names.map((n) => `<option value="${esc(n)}">`).join("");
+}
 function openItemDialog(id, defaultLocker) {
   editingId = id || null;
   const it = id ? items.find((x) => x.id === id) : null;
   $("dialog-title").textContent = it ? "Edit item" : "Add item";
   $("f-name").value = it ? it.name : "";
-  $("f-locker").value = it ? it.locker : (defaultLocker || currentLocker || "");
+  fillBoxSelect(it ? it.locker : (defaultLocker || currentLocker || (state.lockers[0] && state.lockers[0].name) || ""));
+  fillItemNameOptions($("f-locker").value);
   $("f-notes").value = it ? (it.notes || "") : "";
   $("f-photo-link").value = it ? (it.photo || "") : "";
-  const status = it ? it.status : "In box";
-  [...document.getElementsByName("status")].forEach((r) => (r.checked = r.value === status));
+  // action: existing taken-out -> "take"; existing in-box -> "place"; new item -> "new"
+  $("f-status").value = it ? (it.status === "Taken out" ? "take" : "place") : "new";
+  pendingPhotoFile = null;
+  $("f-photo-file").value = "";
+  $("photo-preview").hidden = true; $("photo-preview-img").removeAttribute("src");
   $("delete-item-btn").hidden = !it;
-  fillDatalist();
   updateDateHint();
   $("item-dialog").showModal();
 }
 function updateDateHint() {
-  const s = [...document.getElementsByName("status")].find((r) => r.checked)?.value;
-  $("date-hint").textContent = `${s === "Taken out" ? "Outside (taken out)" : "Inside (placed)"} date is set to today (${today()}) when the status changes.`;
+  const a = $("f-status").value;
+  const msg = a === "take"
+    ? `Taken-out date will be set to today (${today()}).`
+    : `In-box (placed) date will be set to today (${today()}).`;
+  $("date-hint").textContent = msg;
 }
 function lockerBySheet(name) { return state.lockers.find((l) => l.name === name); }
 
 async function saveItem(e) {
   e.preventDefault();
   const name = $("f-name").value.trim(), locker = $("f-locker").value.trim();
-  if (!name || !locker) return;
+  if (!name || !locker) return toast("Pick a Safe Deposit Box and enter an item name.");
   if (!lockerBySheet(locker) || !lockerBySheet(locker).sheetId) {
     return toast(`Create the Safe Deposit Box "${locker}" first (Configure ▸ Safe Deposit Boxes) so it has a Google Sheet.`);
   }
-  const status = [...document.getElementsByName("status")].find((r) => r.checked).value;
-  const photo = $("f-photo-link").value.trim();
+  const action = $("f-status").value;                 // place | take | new
+  const status = action === "take" ? "Taken out" : "In box";
   const notes = $("f-notes").value.trim();
   const btn = $("item-form").querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = "Saving…";
   const touched = new Set();
   try {
+    let photo = $("f-photo-link").value.trim();
+    if (pendingPhotoFile) { setSync("Uploading photo…"); photo = await uploadPhoto(pendingPhotoFile); setSync(""); }
     if (editingId) {
-      const it = items.find((x) => x.id === editingId); const was = it.status; const oldLocker = it.locker;
-      it.name = name; it.locker = locker; it.status = status; it.notes = notes; it.photo = photo;
-      if (status !== was) { if (status === "Taken out") it.outsideDate = today(); else it.insideDate = today(); }
+      const it = items.find((x) => x.id === editingId); const oldLocker = it.locker;
+      it.name = name; it.locker = locker; it.status = status; it.notes = notes;
+      if (photo) it.photo = photo;
+      if (action === "take") it.outsideDate = today(); else it.insideDate = today();
       touched.add(locker); if (oldLocker !== locker) touched.add(oldLocker);
     } else {
       items.push({ id: "it_" + Math.random().toString(36).slice(2, 10), name, locker, status, notes, photo,
-        insideDate: status === "In box" ? today() : "", outsideDate: status === "Taken out" ? today() : "" });
+        insideDate: action === "take" ? "" : today(), outsideDate: action === "take" ? today() : "" });
       touched.add(locker);
     }
     for (const lkName of touched) await writeLockerSheet(lkName);
     $("item-dialog").close(); refresh(); toast("Saved to the Google Sheet");
-  } catch (err) { console.error(err); toast("Could not save to the sheet. Check your connection / access."); }
+  } catch (err) { console.error(err); setSync(""); toast("Could not save to the sheet. Check your connection / access."); }
   finally { btn.disabled = false; btn.textContent = "Save"; }
+}
+async function uploadPhoto(file) {
+  await ensureFolder();
+  const id = await createFileMeta({ name: `photo-${Date.now()}-${file.name || "img.jpg"}`, parents: [folderId], mimeType: file.type || "image/jpeg" });
+  await uploadMedia(id, file, file.type || "image/jpeg");
+  try { const res = await apiFetch(`${API}/files/${id}?fields=webViewLink`); return (await res.json()).webViewLink || sheetEditUrl(id); }
+  catch (_) { return `https://drive.google.com/file/d/${id}/view`; }
 }
 async function deleteItem() {
   if (!editingId || !confirm("Delete this item from the sheet?")) return;
@@ -731,7 +772,6 @@ function fillLockerFilter(sel) {
   sel.innerHTML = '<option value="__all__">All boxes</option>' + names.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
   if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
 }
-function fillDatalist() { $("locker-options").innerHTML = state.lockers.map((l) => `<option value="${esc(l.name)}">`).join(""); }
 
 function wireUi() {
   $("signin-btn").onclick = signIn;
@@ -763,7 +803,14 @@ function wireUi() {
   $("item-form").onsubmit = saveItem;
   $("cancel-btn").onclick = () => $("item-dialog").close();
   $("delete-item-btn").onclick = deleteItem;
-  [...document.getElementsByName("status")].forEach((r) => (r.onchange = updateDateHint));
+  $("f-status").onchange = updateDateHint;
+  $("f-locker").onchange = () => fillItemNameOptions($("f-locker").value);
+  $("f-photo-file").onchange = (e) => {
+    const f = e.target.files[0]; if (!f) { pendingPhotoFile = null; $("photo-preview").hidden = true; return; }
+    pendingPhotoFile = f;
+    $("photo-preview-img").src = URL.createObjectURL(f);
+    $("photo-preview").hidden = false;
+  };
   // user dialog
   $("user-form").onsubmit = saveUser;
   $("user-cancel-btn").onclick = () => $("user-dialog").close();

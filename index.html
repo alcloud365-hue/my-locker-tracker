@@ -161,19 +161,26 @@
   <dialog id="item-dialog" class="dialog">
     <form id="item-form" method="dialog">
       <h2 id="dialog-title">Add item</h2>
-      <label class="field"><span>Item name</span><input type="text" id="f-name" required placeholder="e.g. Gold earring set" /></label>
-      <label class="field"><span>Safe Deposit Box</span>
-        <input type="text" id="f-locker" list="locker-options" required placeholder="e.g. Truist Bank" />
-        <datalist id="locker-options"></datalist>
+      <label class="field"><span>Action</span>
+        <select id="f-status" class="select">
+          <option value="place">Placing it in</option>
+          <option value="take">Taking it out</option>
+          <option value="new">New Item to list</option>
+        </select>
       </label>
-      <div class="field"><span>Status</span>
-        <div class="status-toggle">
-          <label><input type="radio" name="status" value="In box" checked /> <span class="pill in">In box</span></label>
-          <label><input type="radio" name="status" value="Taken out" /> <span class="pill out">Taken out</span></label>
-        </div>
-        <small class="hint" id="date-hint"></small>
-      </div>
+      <label class="field"><span>Safe Deposit Box</span>
+        <select id="f-locker" class="select" required></select>
+      </label>
+      <label class="field"><span>Item name</span>
+        <input type="text" id="f-name" list="item-name-options" required placeholder="e.g. Gold earring set" />
+        <datalist id="item-name-options"></datalist>
+      </label>
+      <small class="hint" id="date-hint"></small>
       <label class="field"><span>Photo link (optional)</span><input type="url" id="f-photo-link" placeholder="Google Photos or Drive link" /></label>
+      <div class="field"><span>Or take a photo</span>
+        <input type="file" id="f-photo-file" accept="image/*" capture="environment" />
+        <div id="photo-preview" class="photo-preview" hidden><img id="photo-preview-img" alt="Preview" /></div>
+      </div>
       <label class="field"><span>Notes (optional)</span><textarea id="f-notes" rows="2" placeholder="Karat, weight, appraisal, etc."></textarea></label>
       <div class="dialog-actions">
         <button type="button" id="delete-item-btn" class="btn btn-danger" hidden>Delete</button>
