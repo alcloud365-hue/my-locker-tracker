@@ -147,10 +147,11 @@ const boxNumber = (b) => (b.number ? `Safe Box Number ${b.number}` : "");
 // ============================================================
 //  Finding boxes in Drive
 // ============================================================
-// Names in Drive: Safe-Deposit-Box-<name>-<year> / MyLT_Active_<name>.
+// Names in Drive: MyLT_Safe-Deposit-Box-<name>-<year> / MyLT_Active_<name>.
 // Deleting a box renames them to Old_MyLT_Safe-Deposit-Box-... / MyLT_Deleted_<name>,
 // so a deleted box also disappears for the people it was shared with.
-const ACTIVE = "MyLT_Active_", DELETED = "MyLT_Deleted_", FOLDER = "Safe-Deposit-Box-", OLD_FOLDER = "Old_MyLT_";
+const ACTIVE = "MyLT_Active_", DELETED = "MyLT_Deleted_", FOLDER = "MyLT_Safe-Deposit-Box-", OLD_FOLDER = "Old_MyLT_";
+const FIRST_FOLDER = "Safe-Deposit-Box-";      // folders made before the MyLT_ prefix
 const GROUPS = [["owner", "My Active Safebox", "You have no boxes of your own yet. Add one in Configure."], ["writer", "My Shared Safebox", "Nobody has shared a box with you as an Access user."], ["reader", "My Viewonly Safebox", "Nobody has shared a box with you as a View user."]];
 const roleOf = (b) => (b.shared || !b.folderId ? b.role || "writer" : "owner");
 const canChange = (b) => Boolean(b?.sheetId) && roleOf(b) !== "reader";
@@ -176,7 +177,7 @@ async function findBoxes() {
   const found = new Map((await listFiles(sheets)).map((f) => [f.id, f]));
   if (canFindShared) {
     // Sheets inside a shared folder are not always in the first answer, so look inside those folders.
-    const folders = await listFiles(`mimeType='${FOLDER_MIME}' and trashed=false and sharedWithMe=true and name contains '${FOLDER}'`);
+    const folders = await listFiles(`mimeType='${FOLDER_MIME}' and trashed=false and sharedWithMe=true and (name contains '${FOLDER}' or name contains '${FIRST_FOLDER}')`);
     for (let i = 0; i < folders.length; i += 20) {
       const inside = folders.slice(i, i + 20).map((f) => `'${f.id}' in parents`).join(" or ");
       (await listFiles(`${sheets} and (${inside})`)).forEach((f) => found.set(f.id, f));
@@ -205,6 +206,12 @@ async function findBoxes() {
   state.lockers = [...keep, ...mine, ...shared];
   items = items.filter((i) => boxNamed(i.box));
   if (mine.length || keep.length !== before) await saveRegistry();
+
+  // Give this user's earlier folders the MyLT_ prefix.
+  const early = await listFiles(`mimeType='${FOLDER_MIME}' and trashed=false and 'me' in owners and name contains '${FIRST_FOLDER}'`).catch(() => []);
+  for (const f of early.filter((x) => x.name.startsWith(FIRST_FOLDER) && state.lockers.some((b) => b.folderId === x.id))) {
+    await apiFetch(`${API}/files/${f.id}`, sendJson("PATCH", { name: "MyLT_" + f.name })).catch(console.error);
+  }
 
   // Boxes made before these names existed, or edited on another device.
   for (const b of keep.filter((x) => x.folderId)) {
@@ -1003,7 +1010,7 @@ async function deleteBox() {
   submitForm($("box-form"), async () => {
     if (boxFolder) {              // rename first: if this fails, the box stays in the app and can be deleted again
       await renameInDrive(sheetId, () => DELETED + name);
-      await renameInDrive(boxFolder, (n) => (n.startsWith(OLD_FOLDER) ? n : OLD_FOLDER + n));
+      await renameInDrive(boxFolder, (n) => (n.startsWith(OLD_FOLDER) ? n : OLD_FOLDER + n.replace(/^MyLT_/, "")));
     }
     await changeRegistry(() => (state.lockers = state.lockers.filter((l) => l.name !== name)));
     items = items.filter((i) => i.box !== name);
