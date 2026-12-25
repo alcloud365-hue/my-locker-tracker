@@ -356,6 +356,7 @@ async function signIn() {
     await findBoxes();
     await syncAll();
     myEmail = await apiFetch(`${API}/about?fields=user(emailAddress)`).then((r) => r.json()).then((j) => j.user.emailAddress, () => "");
+    state.lockers.filter((b) => b.toShare?.length).forEach((b) => shareWaiting(b.sheetId, 1));     // left over from last time
     showGate("pin-screen");
     startPin(state.security ? "enter" : "create");
   } catch (e) {
@@ -509,7 +510,7 @@ function renderConfigure() {
   for (const [role, title, none] of GROUPS) {
     const boxes = state.lockers.filter((b) => roleOf(b) === role), part = document.createElement("div");
     if (!boxes.length && role !== "owner") continue;
-    fillRows(part, boxes.map((b) => ({ title: b.name, lines: [b.address, boxNumber(b) || (role === "owner" ? "Safe Box Number missing. Tap to add it." : ""), b.owner && `Shared by ${b.owner}`, count(items.filter((i) => i.box === b.name).length, "valuable")], open: () => (b.shared ? aboutShared(b) : openBox(b)) })), none);
+    fillRows(part, boxes.map((b) => ({ title: b.name, lines: [b.address, boxNumber(b) || (role === "owner" ? "Safe Box Number missing. Tap to add it." : ""), b.owner && `Shared by ${b.owner}`, count(items.filter((i) => i.box === b.name).length, "valuable"), b.toShare?.length && `Waiting to be shared with ${count(b.toShare.length, "person", "people")}`], open: () => (b.shared ? aboutShared(b) : openBox(b)) })), none);
     part.insertAdjacentHTML("afterbegin", `<h2>${title}</h2>`);
     boxList.append(part);
   }
@@ -958,7 +959,7 @@ function saveBox(e) {
 
     if (editBox) {
       const old = editBox.name;
-      await changeRegistry(() => Object.assign(boxNamed(old), { name, address, number }));
+      await changeRegistry(() => { const b = Object.assign(boxNamed(old), { name, address, number }); if (sharing) delete b.toShare; });
       if (name !== old) {
         items.forEach((i) => { if (i.box === old) i.box = name; });
         if (filters.cfgBox === old) filters.cfgBox = name;
@@ -969,9 +970,13 @@ function saveBox(e) {
     }
 
     const box = boxSource === "link" ? await linkSheet($("b-link").value.trim()) : await createBoxFolder({ name, address, number });
-    await changeRegistry(() => state.lockers.push({ ...box, name, address, number }));
+    // The people are saved with the box, so sharing still happens if the app is closed early.
+    const toShare = sharing ? people.map((p) => ({ email: p.email, role: p.role })) : [];
+    await changeRegistry(() => state.lockers.push({ ...box, name, address, number, ...(toShare.length && { toShare }) }));
     await syncBox(boxNamed(name));
-    return finishSharing(boxNamed(name), sharing, `${name} is ready.`);
+    if (!toShare.length) return `${name} is ready.`;
+    setTimeout(shareWaiting, SHARE_DELAY, box.sheetId, 1);
+    return `${name} is ready. It will be shared with ${count(toShare.length, "person", "people")} in about ${SHARE_DELAY / 1000} seconds. You can keep using the app.`;
   });
 }
 async function renameInDrive(id, newName) {
@@ -1034,6 +1039,8 @@ async function startPeople(b) {
     const all = (await (await apiFetch(`${API}/files/${shareId(b)}/permissions?fields=permissions(id,emailAddress,role,type)`)).json()).permissions;
     if (editBox !== b) return;
     people = all.filter((p) => p.type === "user" && p.role !== "owner").map((p) => ({ email: p.emailAddress, role: p.role === "reader" ? "reader" : "writer", id: p.id, was: p.role }));
+    // People still waiting to be shared with belong on the list too.
+    for (const p of b.toShare || []) if (!people.some((x) => sameName(x.email, p.email))) people.push({ ...p });
     note.textContent = "They get the whole folder: the list and its photos.";
     lists.hidden = false;
     drawPeople();
@@ -1069,20 +1076,64 @@ function putPerson(email, role) {
   if (back) { dropped = dropped.filter((p) => p !== back); people.push({ ...back, role }); }
   else people.push({ email, role });
 }
-// Brings Drive in line with the form, one person at a time as Drive requires.
+const permissionsUrl = (box) => `${API}/files/${shareId(box)}/permissions`;
+function grant(box, p) {
+  const group = GROUPS.find(([r]) => r === p.role)[1];
+  const hello = `I shared my safe deposit box list "${box.name}" with you. Open ${location.origin}${location.pathname} and sign in with this Gmail address. You will find it in Access Box, under ${group}.`;
+  return apiFetch(`${permissionsUrl(box)}?sendNotificationEmail=true&emailMessage=${encodeURIComponent(hello)}&fields=id`, sendJson("POST", { role: p.role, type: "user", emailAddress: p.email }));
+}
+const changeRole = (box, id, role) => apiFetch(`${permissionsUrl(box)}/${id}?fields=id`, sendJson("PATCH", { role }));
+// Google's own words for what went wrong, for the message to the user.
+const googleSays = (e) => (String(e?.message).match(/"message":\s*"([^"]+)"/) || [])[1] || (navigator.onLine ? "Google did not answer." : "No internet connection.");
+const sharingProblem = (message, failed) => ask("Sharing isn't finished", `${message}\n\n${failed.map((f) => `${f.email}\n${f.why}`).join("\n\n")}\n\nCheck their Gmail address under Users, then open the box in Configure and press Save to try again.`);
+
+// ---------- new boxes: shared in the background, a little after the folder is made ----------
+let SHARE_DELAY = 30000;
+const SHARE_TRIES = 4, sharingNow = new Set();
+async function shareWaiting(sheetId, attempt) {
+  const find = () => state.lockers.find((b) => b.sheetId === sheetId);
+  // Signed out, deleted, or already done: nothing to do. What is left waits for the next sign-in.
+  if (!find()?.toShare?.length || !tokenIsFresh() || sharingNow.has(sheetId)) return;
+  sharingNow.add(sheetId);
+  const done = [], failed = [];
+  try {
+    const box = find();
+    const has = (await (await apiFetch(`${permissionsUrl(box)}?fields=permissions(id,emailAddress,role,type)`)).json()).permissions;
+    for (const p of box.toShare) {
+      try {
+        const now = has.find((x) => x.emailAddress && sameName(x.emailAddress, p.email));     // never invites anyone twice
+        if (!now) await grant(box, p);
+        else if (now.role !== p.role && now.role !== "owner") await changeRole(box, now.id, p.role);
+        done.push(p.email);
+      } catch (e) { console.error(e); failed.push({ email: p.email, why: googleSays(e) }); }
+    }
+    if (done.length && find()?.toShare) await changeRegistry(() => {
+      const b = find(), left = b.toShare.filter((p) => !done.includes(p.email));
+      if (left.length) b.toShare = left; else delete b.toShare;
+    });
+  } catch (e) { console.error(e); if (!failed.length) failed.push({ email: "Everyone", why: googleSays(e) }); }
+  sharingNow.delete(sheetId);
+  const box = find();
+  if (!box) return;
+  const nameOf = (email) => state.users.find((u) => sameName(u.email, email))?.name || email;
+  if (done.length) toast(`${box.name} is now shared with ${done.map(nameOf).join(", ")}.`);
+  if (failed.length && attempt < SHARE_TRIES) setTimeout(shareWaiting, SHARE_DELAY * 2 ** (attempt - 1), sheetId, attempt + 1);
+  else if (failed.length) sharingProblem(`${box.name} is saved, but it couldn't be shared with:`, failed);
+  if (!document.querySelector("dialog[open]")) render();
+}
+
+// ---------- existing boxes: brings Drive in line with the form straight away ----------
 async function finishSharing(box, sharing, message) {
   if (!sharing) return message;
-  const url = `${API}/files/${shareId(box)}/permissions`, failed = [];
-  const attempt = async (p, call) => { try { await call(); } catch (e) { console.error(e); failed.push(p.email); } };
-  const hello = (role) => `I shared my safe deposit box list "${box.name}" with you. Open ${location.origin}${location.pathname} and sign in with this Gmail address. You will find it in Access Box, under ${GROUPS.find(([r]) => r === role)[1]}.`;
-  for (const p of dropped) await attempt(p, () => apiFetch(`${url}/${p.id}`, { method: "DELETE" }).catch((e) => { if (e.status !== 404) throw e; }));
+  const failed = [];
+  const attempt = async (p, call) => { try { await call(); } catch (e) { console.error(e); failed.push({ email: p.email, why: googleSays(e) }); } };
+  for (const p of dropped) await attempt(p, () => apiFetch(`${permissionsUrl(box)}/${p.id}`, { method: "DELETE" }).catch((e) => { if (e.status !== 404) throw e; }));
   for (const p of people) {
-    if (!p.id) await attempt(p, () => apiFetch(`${url}?sendNotificationEmail=true&emailMessage=${encodeURIComponent(hello(p.role))}&fields=id`, sendJson("POST", { role: p.role, type: "user", emailAddress: p.email })));
-    else if (p.was !== p.role) await attempt(p, () => apiFetch(`${url}/${p.id}?fields=id`, sendJson("PATCH", { role: p.role })));
+    if (!p.id) await attempt(p, () => grant(box, p));
+    else if (p.was !== p.role) await attempt(p, () => changeRole(box, p.id, p.role));
   }
   if (!failed.length) return message;
-  // The box itself is saved, so say exactly what is left to do.
-  setTimeout(() => ask("Sharing isn't finished", `${message}\nAccess couldn't be updated for:\n${failed.join("\n")}\nCheck their Gmail address under Users, then open the box in Configure and try again.`));
+  setTimeout(() => sharingProblem(`${message}\nAccess couldn't be updated for:`, failed));   // the box itself is saved
   return "";
 }
 
