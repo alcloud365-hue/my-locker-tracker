@@ -533,6 +533,17 @@ function updateDateHint() {
 }
 function lockerBySheet(name) { return state.lockers.find((l) => l.name === name); }
 
+function findExistingItem(box, name) {
+  const key = name.trim().toLowerCase();
+  return items.find((i) => i.locker === box && i.name.trim().toLowerCase() === key) || null;
+}
+function maybeWarnAlreadyOut() {
+  if ($("f-status").value !== "take") return;
+  const t = editingId ? items.find((x) => x.id === editingId) : findExistingItem($("f-locker").value.trim(), $("f-name").value.trim());
+  if (t && t.status === "Taken out") {
+    alert(`"${t.name}" was already taken out on ${t.outsideDate || "an earlier date"}.`);
+  }
+}
 async function saveItem(e) {
   e.preventDefault();
   const name = $("f-name").value.trim(), locker = $("f-locker").value.trim();
@@ -543,16 +554,27 @@ async function saveItem(e) {
   const action = $("f-status").value;                 // place | take | new
   const status = action === "take" ? "Taken out" : "In box";
   const notes = $("f-notes").value.trim();
+
+  // one row per item: Placing in / Taking out act on the existing item;
+  // only "New Item to list" creates a new row.
+  let target = editingId ? items.find((x) => x.id === editingId) : null;
+  if (!target && action !== "new") target = findExistingItem(locker, name);
+
+  // pop up if taking out something already taken out
+  if (action === "take" && target && target.status === "Taken out") {
+    if (!confirm(`"${target.name}" was already taken out on ${target.outsideDate || "an earlier date"}.\n\nUpdate the taken-out date to today anyway?`)) return;
+  }
+
   const btn = $("item-form").querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = "Saving…";
   const touched = new Set();
   try {
     let photo = $("f-photo-link").value.trim();
     if (pendingPhotoFile) { setSync("Uploading photo…"); photo = await uploadPhoto(pendingPhotoFile); setSync(""); }
-    if (editingId) {
-      const it = items.find((x) => x.id === editingId); const oldLocker = it.locker;
-      it.name = name; it.locker = locker; it.status = status; it.notes = notes;
-      if (photo) it.photo = photo;
-      if (action === "take") it.outsideDate = today(); else it.insideDate = today();
+    if (target) {
+      const oldLocker = target.locker;
+      target.name = name; target.locker = locker; target.status = status; target.notes = notes;
+      if (photo) target.photo = photo;
+      if (action === "take") target.outsideDate = today(); else target.insideDate = today();
       touched.add(locker); if (oldLocker !== locker) touched.add(oldLocker);
     } else {
       items.push({ id: "it_" + Math.random().toString(36).slice(2, 10), name, locker, status, notes, photo,
@@ -826,8 +848,9 @@ function wireUi() {
   $("item-form").onsubmit = saveItem;
   $("cancel-btn").onclick = () => $("item-dialog").close();
   $("delete-item-btn").onclick = deleteItem;
-  $("f-status").onchange = updateDateHint;
-  $("f-locker").onchange = () => fillItemNameOptions($("f-locker").value);
+  $("f-status").onchange = () => { updateDateHint(); maybeWarnAlreadyOut(); };
+  $("f-name").onchange = maybeWarnAlreadyOut;
+  $("f-locker").onchange = () => { fillItemNameOptions($("f-locker").value); maybeWarnAlreadyOut(); };
   $("f-photo-link").oninput = () => { if (!pendingPhotoFile) showDialogPhotoPreview($("f-photo-link").value.trim()); };
   $("f-photo-file").onchange = (e) => {
     const f = e.target.files[0]; if (!f) { pendingPhotoFile = null; $("photo-preview").hidden = true; return; }
