@@ -171,19 +171,22 @@ async function listFiles(q) {
   return files;
 }
 let lastFind = 0;
+const deletedHere = new Set(), loaded = new Set();     // Sheet ids: deleted in this session, contents already read
 async function findBoxes() {
   lastFind = Date.now();
   const sheets = `mimeType='${SHEET_MIME}' and trashed=false and name contains '${ACTIVE}'`;
-  const found = new Map((await listFiles(sheets)).map((f) => [f.id, f]));
-  if (canFindShared) {
-    // Sheets inside a shared folder are not always in the first answer, so look inside those folders.
+  const found = new Map();
+  const add = (list) => list.forEach((f) => found.set(f.id, f));
+  // Sheets inside a shared folder are not always in the first answer, so those folders are searched too.
+  const inFolders = async () => {
     const folders = await listFiles(`mimeType='${FOLDER_MIME}' and trashed=false and sharedWithMe=true and (name contains '${FOLDER}' or name contains '${FIRST_FOLDER}')`);
-    for (let i = 0; i < folders.length; i += 20) {
-      const inside = folders.slice(i, i + 20).map((f) => `'${f.id}' in parents`).join(" or ");
-      (await listFiles(`${sheets} and (${inside})`)).forEach((f) => found.set(f.id, f));
-    }
-  }
-  const files = [...found.values()].filter((f) => f.name.startsWith(ACTIVE));
+    const groups = [];
+    for (let i = 0; i < folders.length; i += 20) groups.push(folders.slice(i, i + 20).map((f) => `'${f.id}' in parents`).join(" or "));
+    await Promise.all(groups.map((g) => listFiles(`${sheets} and (${g})`).then(add)));
+  };
+  await Promise.all([listFiles(sheets).then(add), canFindShared && inFolders()]);
+  // Google's search can still list a box for a while after it was deleted here.
+  const files = [...found.values()].filter((f) => f.name.startsWith(ACTIVE) && !deletedHere.has(f.id));
   const taken = new Set();
   const unique = (name, owner) => {
     let n = name;
@@ -207,6 +210,10 @@ async function findBoxes() {
   items = items.filter((i) => boxNamed(i.box));
   if (mine.length || keep.length !== before) await saveRegistry();
 
+  return { found, keep };
+}
+// Brings names in Drive up to date. Not urgent, so nobody waits for it.
+async function tidyNames({ found, keep }) {
   // Give this user's earlier folders the MyLT_ prefix.
   const early = await listFiles(`mimeType='${FOLDER_MIME}' and trashed=false and 'me' in owners and name contains '${FIRST_FOLDER}'`).catch(() => []);
   for (const f of early.filter((x) => x.name.startsWith(FIRST_FOLDER) && state.lockers.some((b) => b.folderId === x.id))) {
@@ -260,13 +267,43 @@ async function syncBox(box) {
   const rows = await readRows(box.sheetId);
   const fresh = rows.map((r, i) => (i === 0 && isHeader(r) ? null : rowToItem(r, box.name, i))).filter(Boolean);
   items = items.filter((i) => i.box !== box.name).concat(fresh);
+  loaded.add(box.sheetId);
   return fresh;
 }
-async function syncAll() {
+async function syncAll(boxes = state.lockers) {
   const failed = [];
-  await Promise.all(state.lockers.map((b) => syncBox(b).catch((e) => { console.error(e); failed.push(b.name); })));
+  await Promise.all(boxes.map((b) => syncBox(b).catch((e) => { console.error(e); failed.push(b.name); })));
   if (failed.length) toast(`Couldn't read ${failed.join(", ")}. Check that the Sheet still exists and is shared with you.`);
 }
+// Looks for new or changed boxes. Doors appear as soon as they are found; their contents follow.
+let finding = null, lastFullSync = 0;
+const FIND_EVERY = 8000, SYNC_EVERY = 60000;
+const snapshot = () => JSON.stringify([state.lockers, items, loaded.size]);
+function refreshBoxes(minAge = 3000) {
+  if (finding) return finding;
+  if (!unlocked || !tokenIsFresh() || Date.now() - lastFind < minAge) return Promise.resolve();
+  let shown = snapshot();
+  const show = () => {
+    if (snapshot() === shown || document.querySelector("dialog[open]")) return;
+    shown = snapshot();
+    render();
+  };
+  finding = (async () => {
+    await findBoxes();
+    show();
+    const all = Date.now() - lastFullSync > SYNC_EVERY;
+    if (all) lastFullSync = Date.now();
+    await syncAll(all ? state.lockers : state.lockers.filter((b) => !loaded.has(b.sheetId)));
+    show();
+  })().catch(console.error).finally(() => { finding = null; drawFindNote(); });
+  drawFindNote();
+  return finding;
+}
+function drawFindNote() {
+  $("find-note").textContent = finding ? "Looking for boxes shared with you" : "New shared boxes appear here by themselves.";
+  $("find-btn").disabled = Boolean(finding);
+}
+
 // The same item in the Sheet as it is now, even if rows have moved since.
 async function freshItem(item) {
   const matches = (await syncBox(boxNamed(item.box))).filter((i) => sameName(i.name, item.name));
@@ -353,8 +390,10 @@ async function signIn() {
     isNewUser = false;
     await loadRegistry();
     label.textContent = "Looking for your boxes";
-    await findBoxes();
+    const names = await findBoxes();
+    tidyNames(names).catch(console.error);
     await syncAll();
+    lastFullSync = Date.now();
     myEmail = await apiFetch(`${API}/about?fields=user(emailAddress)`).then((r) => r.json()).then((j) => j.user.emailAddress, () => "");
     state.lockers.filter((b) => b.toShare?.length).forEach((b) => shareWaiting(b.sheetId, 1));     // left over from last time
     showGate("pin-screen");
@@ -369,7 +408,7 @@ function signOut() {
   accessToken = null; tokenExpiry = 0; askAccount = true;
   state = emptyState(); items = []; folderId = dataFileId = null;
   photoCache.forEach((p) => p.then((u) => u.startsWith("blob:") && URL.revokeObjectURL(u)));
-  photoCache.clear(); tabCache.clear();
+  photoCache.clear(); tabCache.clear(); loaded.clear(); deletedHere.clear(); lastFind = 0;
   showGate("auth-screen");
 }
 function showGate(id) {
@@ -443,7 +482,7 @@ function showView(name, box = "", how = "push") {
   scrollTo(0, 0);
   render();
   if (name === "access") closeArchive();
-  if (name === "access" && Date.now() - lastFind > 60000 && tokenIsFresh()) findBoxes().then(syncAll).then(render, console.error);
+  if (name === "access") refreshBoxes();
   if (name === "box") syncBox(boxNamed(box)).then(render, (e) => toast(explain(e, "Couldn't refresh this box.")));
 }
 function goBack() { if (history.state?.depth) history.back(); else showView("home", "", "replace"); }
@@ -539,7 +578,7 @@ function renderAccess() {
     section.innerHTML = `<h2>${title}</h2>`;
     const doors = state.lockers.filter((b) => roleOf(b) === role).map((b) => {
       const list = items.filter((i) => i.box === b.name), out = list.filter((i) => i.status === OUT).length;
-      return door(b.name, [b.address, boxNumber(b), b.owner && `Shared by ${b.owner}`, `${list.length - out} in safe, ${out} checked out`], () => showView("box", b.name));
+      return door(b.name, [b.address, boxNumber(b), b.owner && `Shared by ${b.owner}`, loaded.has(b.sheetId) ? `${list.length - out} in safe, ${out} checked out` : "Opening the list"], () => showView("box", b.name));
     });
     if (role === "owner" && !doors.length) doors.push(door("Add your first box", ["Name, branch address and box number"], () => openBox(null)));
     if (doors.length) { const wall = document.createElement("div"); wall.className = "doors"; wall.append(...doors); section.append(wall); }
@@ -974,9 +1013,11 @@ function saveBox(e) {
       return finishSharing(boxNamed(name), sharing, `${name} is saved.`);
     }
 
+    await finding;                                   // a search running now could pick up the half-made box
     const box = boxSource === "link" ? await linkSheet($("b-link").value.trim()) : await createBoxFolder({ name, address, number });
     // The people are saved with the box, so sharing still happens if the app is closed early.
     const toShare = sharing ? people.map((p) => ({ email: p.email, role: p.role })) : [];
+    state.lockers = state.lockers.filter((l) => l.sheetId !== box.sheetId);
     await changeRegistry(() => state.lockers.push({ ...box, name, address, number, ...(toShare.length && { toShare }) }));
     await syncBox(boxNamed(name));
     if (!toShare.length) return `${name} is ready.`;
@@ -1018,6 +1059,7 @@ async function deleteBox() {
     : "It leaves your app only. The owner's folder and Sheet are not changed.";
   if (!await ask(`Delete ${name}?`, body, [["yes", "Delete box", "warn"], ["", "Keep it", "quiet"]])) return;
   submitForm($("box-form"), async () => {
+    deletedHere.add(sheetId);
     if (boxFolder) {              // rename first: if this fails, the box stays in the app and can be deleted again
       await renameInDrive(sheetId, () => DELETED + name);
       await renameInDrive(boxFolder, (n) => (n.startsWith(OLD_FOLDER) ? n : OLD_FOLDER + n.replace(/^MyLT_/, "")));
@@ -1273,6 +1315,8 @@ function wire() {
   $("report-year").onchange = (e) => chooseReport(e.target.value);
   $("print-btn").onclick = printReport;
   $("archive-btn").onclick = toggleArchive;
+  $("find-btn").onclick = () => { lastFullSync = 0; refreshBoxes(0); };
+  setInterval(() => { if (view === "access" && !document.hidden && !document.querySelector("dialog[open]")) refreshBoxes(FIND_EVERY); }, 2000);
 
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   $("item-form").onsubmit = saveItem;
@@ -1296,10 +1340,10 @@ function wire() {
 
   // Coming back from Google Sheets: show what changed there.
   document.addEventListener("visibilitychange", async () => {
-    if (document.hidden || !unlocked || !tokenIsFresh() || document.querySelector("dialog[open]") || Date.now() - lastSync < 10000) return;
+    if (document.hidden || !unlocked || document.querySelector("dialog[open]") || Date.now() - lastSync < 10000) return;
     lastSync = Date.now();
-    await syncAll();
-    if (!document.querySelector("dialog[open]")) render();
+    lastFullSync = 0;
+    await refreshBoxes();
   });
 }
 

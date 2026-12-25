@@ -138,6 +138,7 @@ button { cursor: pointer; }
   .door { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 190px; }
 }
 
+.find-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 #archive-btn { margin-top: 32px; }
 #archive { margin-top: 14px; border-top: 1px solid var(--line); }
 #archive .list { margin-left: 14px; border-top: 0; }
