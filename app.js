@@ -1229,7 +1229,30 @@ function wire() {
 
 wire();
 playIntro();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js").catch(console.error);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" }).catch(console.error);
+
+// ---------- updates ----------
+// A home screen app can stay in memory for days, so switching back to it does not load a
+// new version by itself. Before sign-in it reloads on its own; after that it asks first.
+const MY_VERSION = window.APP_VERSION;
+document.querySelectorAll(".version").forEach((p) => (p.textContent = `Version ${MY_VERSION}`));
+let lastVersionCheck = 0;
+async function checkVersion() {
+  if (document.hidden || Date.now() - lastVersionCheck < 30000) return;
+  lastVersionCheck = Date.now();
+  const latest = await fetch("version.js?" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""), () => "").then((t) => (t.match(/APP_VERSION = "(\d+)"/) || [])[1]);
+  if (!latest || Number(latest) <= Number(MY_VERSION)) return;
+  const waiting = !$("auth-screen").hidden && !$("signin-btn").disabled;
+  if (waiting && sessionStorage.getItem("updatedTo") !== latest) {     // once only, so it can never loop
+    sessionStorage.setItem("updatedTo", latest);
+    return location.reload();
+  }
+  $("update").hidden = false;
+}
+$("update-btn").onclick = () => location.reload();
+document.addEventListener("visibilitychange", checkVersion);
+setInterval(checkVersion, 10 * 60 * 1000);
+checkVersion();
 (function waitForGoogle(tries) {
   if (window.google?.accounts?.oauth2) initAuth();
   else if (tries) setTimeout(waitForGoogle, 250, tries - 1);

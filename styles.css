@@ -232,6 +232,11 @@ fieldset .field { margin: 14px 0; }
 
 #toast { position: fixed; inset: auto 16px calc(20px + env(safe-area-inset-bottom, 0px)); width: fit-content; max-width: min(460px, calc(100vw - 32px)); margin: 0 auto; padding: 12px 18px; border: 0; border-radius: 4px; background: #02251a; color: var(--paper); font-size: 15px; }
 
+.version { margin-top: 18px; font-size: 13px; }
+#view-configure .version { margin-top: 40px; }
+.update { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 460px; margin: 0 auto; padding: 8px 8px 8px 16px; border: 1px solid var(--brass); border-radius: 6px; background: #02251a; color: var(--paper); font-size: 15px; }
+.update button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 4px; background: var(--brass); color: #02251a; font-weight: 600; white-space: nowrap; }
+
 /* ---------- Report ---------- */
 .report-controls { margin-bottom: 20px; }
 .report-kind { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 460px; margin-bottom: 14px; }

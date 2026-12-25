@@ -1,8 +1,9 @@
 // Keeps a copy of the app's own files so it opens without a connection.
 // Online, the newest version always wins, so updates show up without a hard refresh.
 // Google requests and the user's data are never stored here.
-const CACHE = "locker-tracker-v36";
-const SHELL = ["./index.html", "./styles.css", "./app.js", "./config.js", "./manifest.webmanifest", "./logo-full.webp", "./shield.webp", "./icon-192.png"];
+importScripts("version.js");
+const CACHE = "locker-tracker-v" + self.APP_VERSION;
+const SHELL = ["./index.html", "./styles.css", "./app.js", "./config.js", "./version.js", "./manifest.webmanifest", "./logo-full.webp", "./shield.webp", "./icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE)
@@ -15,6 +16,7 @@ self.addEventListener("activate", (e) => {
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
+  if (e.request.url.includes("version.js?")) return;
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
