@@ -1124,6 +1124,38 @@ function toast(message) {
   toastTimer = setTimeout(() => t.hidePopover(), 2500 + message.length * 45);
 }
 
+// ---------- opening door: the words fly in and settle, a tap swings the door open ----------
+async function playIntro() {
+  const intro = $("intro"), gate = $("auth-screen"), bar = document.querySelector("meta[name=theme-color]"), paper = bar.content;
+  let n = 0;
+  gate.inert = true;                         // nothing behind the door can be reached yet
+  bar.content = "#053827";
+  intro.querySelectorAll("p").forEach((p) => {
+    const words = p.textContent.split(" ");
+    p.setAttribute("aria-label", p.textContent);
+    p.replaceChildren(...words.flatMap((w) => {
+      const s = document.createElement("span"), side = Math.random() * 2 * Math.PI;
+      s.className = "word"; s.textContent = w; s.setAttribute("aria-hidden", true);
+      s.style.setProperty("--x", `${Math.cos(side) * 70}vw`);
+      s.style.setProperty("--y", `${Math.sin(side) * 60}vh`);
+      s.style.setProperty("--turn", `${Math.random() * 90 - 45}deg`);
+      s.style.setProperty("--wait", `${n++ * 60}ms`);
+      return [s, " "];
+    }));
+  });
+  intro.style.setProperty("--last", `${n * 60 + 500}ms`);
+  intro.onclick = () => {                    // works at any moment, even before the words settle
+    if (intro.classList.contains("opening")) return;
+    intro.classList.add("opening");
+    bar.content = paper;
+    gate.inert = false;
+    setTimeout(() => intro.remove(), 900);
+  };
+  // Start once the lettering has arrived, but never keep anyone waiting for it.
+  await Promise.race([document.fonts.load('40px "Young Serif"').catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
+  intro.classList.add("fly");
+}
+
 function wire() {
   $("signin-btn").onclick = signIn;
   $("signout-btn").onclick = async () => { if (await ask("Sign out?", "Your boxes stay safe in Google Drive.", [["yes", "Sign out"], ["", "Stay signed in"]])) signOut(); };
@@ -1186,6 +1218,7 @@ function wire() {
 }
 
 wire();
+playIntro();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js").catch(console.error);
 (function waitForGoogle(tries) {
   if (window.google?.accounts?.oauth2) initAuth();

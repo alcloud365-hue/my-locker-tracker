@@ -43,6 +43,31 @@ button { cursor: pointer; }
 .icon-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 4px; background: none; }
 .icon-btn:hover { background: rgb(220 182 90 / .25); }
 
+/* ---------- Opening door ---------- */
+.intro { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(24px, 6vh, 56px); padding: 40px 44px; overflow: hidden; background: radial-gradient(120% 80% at 50% 35%, #0f5a42, var(--green) 55%, #02251a); color: var(--paper); text-align: center; cursor: pointer; transform-origin: right center; user-select: none; -webkit-user-select: none; }
+.intro::before { content: ""; position: absolute; inset: 14px; border: 2px solid var(--brass); border-radius: 8px; box-shadow: inset 0 0 0 5px #02251a, inset 0 0 0 6px rgb(220 182 90 / .45); pointer-events: none; }
+.intro::after { content: ""; position: absolute; right: 5px; top: 16%; bottom: 16%; width: 13px; pointer-events: none; background: linear-gradient(90deg, #a87e2c, #f3dc97 45%, #b88d38) top / 13px 64px no-repeat, linear-gradient(90deg, #a87e2c, #f3dc97 45%, #b88d38) bottom / 13px 64px no-repeat; }
+.intro-text { max-width: 620px; }
+.intro p { text-wrap: balance; }
+.intro-1 { font: 400 clamp(33px, min(10vw, 7.5vh), 62px)/1.12 var(--serif); }
+.intro-2 { margin-top: clamp(14px, 3vh, 26px); font: 400 clamp(21px, min(6vw, 4.5vh), 32px)/1.25 var(--serif); color: #f0d48c; }
+.intro-3 { max-width: 460px; margin: clamp(16px, 3.500vh, 30px) auto 0; font-size: clamp(16px, 2.300vh, 19px); line-height: 1.6; color: #dfe6d6; }
+.intro .word { display: inline-block; opacity: 0; }
+.intro.fly .word { animation: fly .95s cubic-bezier(.16, .9, .3, 1) both; animation-delay: var(--wait); }
+@keyframes fly { from { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(1.9); } 55% { opacity: 1; } to { opacity: 1; transform: none; } }
+#intro-open { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 16px; border: 0; background: none; font-weight: 600; font-size: 16px; opacity: 0; }
+#intro-open .plate { width: 62px; height: 62px; }
+#intro-open .hole { width: 38px; height: 38px; }
+.intro.fly #intro-open { animation: settle .6s ease-out both; animation-delay: var(--last); }
+@keyframes settle { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.intro.opening { pointer-events: none; animation: swing .85s cubic-bezier(.6, .05, .5, 1) forwards; }
+@keyframes swing { from { transform: perspective(1600px); } to { transform: perspective(1600px) rotateY(96deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .intro .word, #intro-open { opacity: 1; }
+  .intro.fly .word, .intro.fly #intro-open { animation: none; }
+  .intro.opening { animation: none; display: none; }
+}
+
 /* ---------- Sign in and PIN ---------- */
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px; }
 .gate-inner { width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; text-align: center; }
@@ -60,7 +85,7 @@ button { cursor: pointer; }
 .google-btn:disabled { opacity: .7; cursor: default; }
 .gate .form-error { margin-bottom: 12px; }
 .promise { margin-top: 10px; padding-top: 18px; border-top: 2px solid var(--brass); font-size: 15px; color: var(--soft); text-wrap: pretty; }
-.promise b { display: block; margin-bottom: 4px; font: 400 19px/1.3 var(--serif); color: var(--green); }
+.promise b { display: block; font: 400 19px/1.3 var(--serif); color: var(--green); }
 .pin-dots { display: flex; gap: 14px; margin: 24px 0 10px; }
 .pin-dots span { width: 14px; height: 14px; border: 2px solid var(--green); border-radius: 50%; }
 .pin-dots .on { background: var(--green); }
