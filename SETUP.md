@@ -69,8 +69,17 @@ python -m http.server 8000
 - **Share a locker:** open it in Configure ▸ Lockers → enter a family member's Gmail → **Share**. That shares just that locker's Sheet with them.
 - **Install to home screen:** phone browser → Share/menu → *Add to Home Screen*.
 
+## Text-message MFA (free, via Google 2-Step Verification)
+The app has two layers of protection: the **6-digit PIN** inside the app, plus **Google sign-in**. To add a texted code (SMS MFA) at sign-in, each family member turns on **2-Step Verification** on their own Google account — nothing to build or pay for:
+
+1. Go to **https://myaccount.google.com/security**
+2. Under **How you sign in to Google**, open **2-Step Verification** → **Get started**.
+3. Enter the phone number → choose **Text message** → verify the code Google sends → **Turn on**.
+
+After that, signing in to the app (which uses Google sign-in) will text them a code when Google asks for it. That's real SMS MFA, on top of the app's PIN, at no cost.
+
 ## Share with family
-While in "Testing" mode, only the Gmail addresses you listed as **Test users** can sign in — that's your family. Each person's own Google 2-Step Verification is their MFA. Nothing to build.
+While in "Testing" mode, only the Gmail addresses you listed as **Test users** can sign in — that's your family. Each person's own Google 2-Step Verification (above) is their text-message MFA. Nothing to build.
 To open it to anyone (publishing), you'd click **Publish app** on the consent screen and complete Google's verification for the `spreadsheets` scope. For family use you stay in **Testing** mode and skip all of that.
 
 ---
