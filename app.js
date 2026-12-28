@@ -21,6 +21,7 @@ const FIND_SCOPE = "https://www.googleapis.com/auth/drive.metadata.readonly";
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
+const APP_LINK = CFG.APP_LINK || location.origin + location.pathname;     // the address given to people a box is shared with
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const SHEET_MIME = "application/vnd.google-apps.spreadsheet";
 const HEADER = ["Valuable", "Status", "Inside Date", "Outside Date", "Notes", "Photo"];
@@ -863,6 +864,7 @@ function saveItem(e) {
     if (!name) throw friendly("Enter the name of the valuable.");
     const others = (await syncBox(box)).filter((i) => !(item && item.box === box.name && sameName(i.name, item.name)));
     if (others.some((i) => sameName(i.name, name))) throw friendly(`"${name}" is already listed in ${box.name}.`);
+    if (!item && needsUnlock("valuables", 1, box)) { setTimeout(() => Unlock.open("valuables")); throw null; }
     if (draft.file) { draft.photo = await uploadPhoto(draft.file, name, box); draft.file = null; }   // a retry won't upload twice
     const details = { name, notes, photo: draft.photo };
     if (item) {
@@ -971,8 +973,17 @@ async function deleteUser() {
 // ============================================================
 //  Add / edit box, sharing
 // ============================================================
+// The Android app is free up to a small size (see its unlock.js). The website has no limit.
+// Only the user's own boxes count: whatever others share with them is always free.
+function needsUnlock(kind, adding = 1, box = null) {
+  if (!window.Unlock || Unlock.owned || (box && roleOf(box) !== "owner")) return false;
+  const mine = state.lockers.filter((b) => roleOf(b) === "owner").map((b) => b.name);
+  const have = kind === "boxes" ? mine.length : items.filter((i) => mine.includes(i.box)).length;
+  return have + adding > Unlock.free[kind];
+}
 let editBox = null, boxSource = "new";
 function openBox(b) {
+  if (!b && needsUnlock("boxes")) return Unlock.open("boxes");
   editBox = b; boxSource = "new";
   $("box-title").textContent = b ? "Edit Safe Deposit Box" : "Add Safe Deposit Box";
   $("b-name").value = b?.name || ""; $("b-address").value = b?.address || ""; $("b-number").value = b?.number || "";
@@ -1121,7 +1132,7 @@ function drawPeople() {
 }
 // For someone who can't find the folder: opening its link puts it in their Drive.
 async function sendLink() {
-  const text = `I shared my safe deposit box "${editBox.name}" with you.\nFolder: https://drive.google.com/drive/folders/${editBox.folderId}\nApp: ${location.origin}${location.pathname}\nUse the Gmail address I shared it with.`;
+  const text = `I shared my safe deposit box "${editBox.name}" with you.\nFolder: https://drive.google.com/drive/folders/${editBox.folderId}\nApp: ${APP_LINK}\nUse the Gmail address I shared it with.`;
   if (navigator.share) return navigator.share({ title: editBox.name, text }).catch(() => {});      // closed without choosing
   try { await navigator.clipboard.writeText(text); toast("The message is copied. Paste it into WhatsApp, a text or an email."); }
   catch { ask("Send them this", text); }
@@ -1134,7 +1145,7 @@ function putPerson(email, role) {
 const permissionsUrl = (box) => `${API}/files/${shareId(box)}/permissions`;
 function grant(box, p) {
   const group = GROUPS.find(([r]) => r === p.role)[1];
-  const hello = `I shared my safe deposit box list "${box.name}" with you. Open ${location.origin}${location.pathname} and sign in with this Gmail address. You will find it in Access Box, under ${group}.`;
+  const hello = `I shared my safe deposit box list "${box.name}" with you. Open ${APP_LINK} and sign in with this Gmail address. You will find it in Access Box, under ${group}.`;
   return apiFetch(`${permissionsUrl(box)}?sendNotificationEmail=true&emailMessage=${encodeURIComponent(hello)}&fields=id`, sendJson("POST", { role: p.role, type: "user", emailAddress: p.email }));
 }
 const changeRole = (box, id, role) => apiFetch(`${permissionsUrl(box)}/${id}?fields=id`, sendJson("PATCH", { role }));
@@ -1227,6 +1238,7 @@ async function importFile(e) {
       seen.add(key);
       rows.push(itemToRow({ ...r, name: String(r.name).trim(), status: readStatus(r.status) }));
     }
+    if (needsUnlock("valuables", rows.length, box)) return Unlock.open("valuables");
     if (rows.length) await appendRows(box.sheetId, rows);
     await syncBox(box);
     toast(`${count(rows.length, "valuable")} imported, ${list.length - rows.length} skipped.`);
@@ -1349,7 +1361,7 @@ function wire() {
 
 wire();
 playIntro();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" }).catch(console.error);
+if (!window.NATIVE_APP && "serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" }).catch(console.error);
 
 // ---------- updates ----------
 // A home screen app can stay in memory for days, so switching back to it does not load a
@@ -1358,6 +1370,7 @@ const MY_VERSION = window.APP_VERSION;
 document.querySelectorAll(".version").forEach((p) => (p.textContent = `Version ${MY_VERSION}`));
 let lastVersionCheck = 0;
 async function checkVersion() {
+  if (window.NATIVE_APP) return;             // the Play Store updates the Android app
   if (document.hidden || Date.now() - lastVersionCheck < 30000) return;
   lastVersionCheck = Date.now();
   const latest = await fetch("version.js?" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : ""), () => "").then((t) => (t.match(/APP_VERSION = "(\d+)"/) || [])[1]);
