@@ -482,7 +482,7 @@ function showView(name, box = "", how = "push") {
   $("bar-shield").hidden = name !== "home";
   scrollTo(0, 0);
   render();
-  if (name === "access") closeArchive();
+  if (name === "access" || name === "configure") closeArchive();
   if (name === "access") refreshBoxes();
   if (name === "box") syncBox(boxNamed(box)).then(render, (e) => toast(explain(e, "Couldn't refresh this box.")));
 }
@@ -589,16 +589,19 @@ function renderAccess() {
 }
 // Boxes this user deleted. They are kept apart from the live ones, so they never
 // count in totals or reports, and they can only be looked at.
+// The same button is in Access Box and in Create / Edit / Delete.
 function closeArchive() {
-  $("archive").hidden = true;
-  $("archive").replaceChildren();
-  $("archive-btn").setAttribute("aria-expanded", false);
+  for (const id of ["archive", "cfg-archive"]) {
+    $(id).hidden = true;
+    $(id).replaceChildren();
+    $(id + "-btn").setAttribute("aria-expanded", false);
+  }
 }
-async function toggleArchive() {
-  const el = $("archive");
+async function toggleArchive(id) {
+  const el = $(id);
   if (!el.hidden) return closeArchive();
   el.hidden = false;
-  $("archive-btn").setAttribute("aria-expanded", true);
+  $(id + "-btn").setAttribute("aria-expanded", true);
   el.innerHTML = `<p class="empty">Looking in your Google Drive</p>`;
   try {
     const files = (await listFiles(`mimeType='${SHEET_MIME}' and trashed=false and name contains '${DELETED}'`))
@@ -1079,6 +1082,7 @@ async function deleteBox() {
     items = items.filter((i) => i.box !== name);
     if (filters.cfgBox === name) filters.cfgBox = ALL;
     if (filters.reportBox === name) filters.reportBox = ALL;
+    closeArchive();
     return `${name} is deleted.`;
   });
 }
@@ -1326,7 +1330,8 @@ function wire() {
   $("report-by-year").onclick = () => chooseReport($("report-year").value);
   $("report-year").onchange = (e) => chooseReport(e.target.value);
   $("print-btn").onclick = printReport;
-  $("archive-btn").onclick = toggleArchive;
+  $("archive-btn").onclick = () => toggleArchive("archive");
+  $("cfg-archive-btn").onclick = () => toggleArchive("cfg-archive");
   $("find-btn").onclick = () => { lastFullSync = 0; refreshBoxes(0); };
   setInterval(() => { if (view === "access" && !document.hidden && !document.querySelector("dialog[open]")) refreshBoxes(FIND_EVERY); }, 2000);
 

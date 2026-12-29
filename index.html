@@ -114,6 +114,8 @@
       <div id="tab-boxes" hidden>
         <div class="head"><p id="boxes-count"></p><button id="add-box-btn" type="button" class="btn"><svg class="ico"><use href="#i-plus" /></svg>Add Box</button></div>
         <div id="boxes-list"></div>
+        <button id="cfg-archive-btn" type="button" class="btn quiet small archive-btn" aria-expanded="false" aria-controls="cfg-archive">Archived / Deleted / Old Boxes</button>
+        <div id="cfg-archive" class="archive" hidden></div>
       </div>
 
       <div id="tab-items" hidden>
@@ -130,8 +132,8 @@
     <main id="view-access" class="view" hidden>
       <div class="find-row"><p id="find-note" class="fine" role="status"></p><button id="find-btn" type="button" class="btn quiet small">Refresh</button></div>
       <div id="access-boxes"></div>
-      <button id="archive-btn" type="button" class="btn quiet small" aria-expanded="false" aria-controls="archive">Archived / Deleted / Old Boxes</button>
-      <div id="archive" hidden></div>
+      <button id="archive-btn" type="button" class="btn quiet small archive-btn" aria-expanded="false" aria-controls="archive">Archived / Deleted / Old Boxes</button>
+      <div id="archive" class="archive" hidden></div>
     </main>
 
     <main id="view-box" class="view" hidden>
